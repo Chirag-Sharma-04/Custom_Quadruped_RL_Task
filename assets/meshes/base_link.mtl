@@ -1,0 +1,126 @@
+# base_link.mtl — generated from PBR materials in colored USDC
+
+newmtl ATypeBulbFrosted800lm
+Kd 0.930925 0.930925 0.930925
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 19.921875 19.921875 19.921875
+Ns 175.51
+d 1.000
+illum 4
+
+newmtl AluminumBeadBlasted
+Kd 0.956863 0.960784 0.964706
+Ka 0.1 0.1 0.1
+Ks 1.000 1.000 1.000
+Ke 0.000000 0.000000 0.000000
+Ns 163.92
+d 1.000
+illum 2
+
+newmtl DisplayOLED
+Kd 0.050980 0.050980 0.050980
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.000000 0.000000 0.000000
+Ns 175.69
+d 1.000
+illum 2
+
+newmtl GlassHeavyColor
+Kd 0.099853 0.099853 0.099853
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.000000 0.000000 0.000000
+Ns 1.00
+d 0.578
+illum 2
+
+newmtl LEDBlue
+Kd 0.189835 0.231856 0.589571
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.019503 0.019503 0.186462
+Ns 164.22
+d 1.000
+illum 4
+
+newmtl LEDGreen
+Kd 0.268604 0.588564 0.281161
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.019503 0.186462 0.019503
+Ns 164.22
+d 1.000
+illum 4
+
+newmtl LEDRed
+Kd 0.767376 0.205984 0.151704
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.186462 0.019503 0.019503
+Ns 164.22
+d 1.000
+illum 4
+
+newmtl Opaque252525
+Kd 0.098039 0.098039 0.098039
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.000000 0.000000 0.000000
+Ns 160.00
+d 1.000
+illum 2
+
+newmtl PaintEnamelGlossyBlue
+Kd 0.189835 0.231856 0.589571
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.000000 0.000000 0.000000
+Ns 184.51
+d 1.000
+illum 2
+
+newmtl PaintEnamelGlossyGreen
+Kd 0.268604 0.588564 0.281161
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.000000 0.000000 0.000000
+Ns 184.51
+d 1.000
+illum 2
+
+newmtl PaintEnamelGlossyRed
+Kd 0.767376 0.205984 0.151704
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.000000 0.000000 0.000000
+Ns 184.51
+d 1.000
+illum 2
+
+newmtl PaintEnamelGlossyWhite
+Kd 0.963976 0.963976 0.954687
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.000000 0.000000 0.000000
+Ns 184.51
+d 1.000
+illum 2
+
+newmtl PaintEnamelGlossyYellow
+Kd 0.911321 0.679976 0.138170
+Ka 0.1 0.1 0.1
+Ks 0.500 0.500 0.500
+Ke 0.000000 0.000000 0.000000
+Ns 184.51
+d 1.000
+illum 2
+
+newmtl default
+Kd 0.7 0.7 0.7
+Ka 0.1 0.1 0.1
+Ks 0.5 0.5 0.5
+Ns 50
+d 1.0
+illum 2

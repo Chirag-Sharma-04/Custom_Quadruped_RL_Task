@@ -1,0 +1,396 @@
+<?xml version="1.0"?>
+<robot name="doggo">
+
+  <link name="body">
+    <inertial>
+      <origin xyz="0.022901 0.099208 0.057224" rpy="0 0 0"/>
+      <mass value="3.0000"/>
+      <inertia ixx="2.345779e-02" ixy="0" ixz="0" iyy="1.898207e-01" iyz="0" izz="1.899827e-01"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/base_link.obj" scale="0.001 0.001 0.001"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/base_link.obj" scale="0.001 0.001 0.001"/></geometry>
+    </collision>
+  </link>
+
+  <!-- ============================== FRONT LEFT ============================== -->
+  <link name="fl_hip">
+    <inertial>
+      <origin xyz="0.018467 -0.000002 0.050000" rpy="0 0 0"/>
+      <mass value="0.2000"/>
+      <inertia ixx="2.266667e-04" ixy="0" ixz="0" iyy="3.232683e-04" iyz="0" izz="2.166016e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FL_shoulder.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FL_shoulder.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fl_uleg">
+    <inertial>
+      <origin xyz="0.132121 -0.004001 0.050546" rpy="0 0 0"/>
+      <mass value="0.5000"/>
+      <inertia ixx="8.269146e-04" ixy="0" ixz="0" iyy="7.597763e-03" iyz="0" izz="7.574595e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FL_upper.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FL_upper.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fl_lleg">
+    <inertial>
+      <origin xyz="-0.172599 0.012908 0.019533" rpy="0 0 0"/>
+      <mass value="0.2500"/>
+      <inertia ixx="2.401067e-04" ixy="0" ixz="0" iyy="3.061078e-03" iyz="0" izz="3.218428e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FL_lower.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FL_lower.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fl_foot">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.05"/>
+      <inertia ixx="8e-6" ixy="0" ixz="0" iyy="8e-6" iyz="0" izz="8e-6"/>
+    </inertial>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><sphere radius="0.02"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="fl_hx" type="revolute">
+    <parent link="body"/>
+    <child link="fl_hip"/>
+    <origin xyz="0.259909 0.157274 0.042294" rpy="1.570796 -0.000000 1.570796"/>
+    <axis xyz="0.000000 -0.000000 1.000000"/>
+    <limit lower="-1.2000" upper="1.2000" effort="100.00" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="fl_hy" type="revolute">
+    <parent link="fl_hip"/>
+    <child link="fl_uleg"/>
+    <origin xyz="0.066933 0.000107 0.048974" rpy="-1.570796 -0.000000 -1.570796"/>
+    <axis xyz="-0.000000 0.000000 1.000000"/>
+    <limit lower="-2.5000" upper="2.5000" effort="100.00" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="fl_kn" type="revolute">
+    <parent link="fl_uleg"/>
+    <child link="fl_lleg"/>
+    <origin xyz="0.323148 -0.033234 0.026842" rpy="0.000000 -0.000000 -3.141592"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit lower="-2.8000" upper="0.0000" effort="95.50" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="fl_ank" type="fixed">
+    <parent link="fl_lleg"/>
+    <child link="fl_foot"/>
+    <origin xyz="-0.345200 0.025816 0.039066" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ============================== FRONT RIGHT ============================== -->
+  <link name="fr_hip">
+    <inertial>
+      <origin xyz="-0.018455 -0.000013 0.050000" rpy="0 0 0"/>
+      <mass value="0.2000"/>
+      <inertia ixx="2.266667e-04" ixy="0" ixz="0" iyy="3.232683e-04" iyz="0" izz="2.166016e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FR_shoulder.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FR_shoulder.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fr_uleg">
+    <inertial>
+      <origin xyz="-0.132099 -0.004001 0.050500" rpy="0 0 0"/>
+      <mass value="0.5000"/>
+      <inertia ixx="8.269146e-04" ixy="0" ixz="0" iyy="7.597763e-03" iyz="0" izz="7.574595e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FR_upper.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FR_upper.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fr_lleg">
+    <inertial>
+      <origin xyz="0.012999 -0.172657 0.019579" rpy="0 0 0"/>
+      <mass value="0.2500"/>
+      <inertia ixx="3.061078e-03" ixy="0" ixz="0" iyy="2.401068e-04" iyz="0" izz="3.218428e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FR_lower.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/FR_lower.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="fr_foot">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.05"/>
+      <inertia ixx="8e-6" ixy="0" ixz="0" iyy="8e-6" iyz="0" izz="8e-6"/>
+    </inertial>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><sphere radius="0.02"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="fr_hx" type="revolute">
+    <parent link="body"/>
+    <child link="fr_hip"/>
+    <origin xyz="0.359909 0.041141 0.042294" rpy="-1.570796 0.000000 1.570796"/>
+    <axis xyz="0.000000 -0.000000 -1.000000"/>
+    <limit lower="-1.2000" upper="1.2000" effort="100.00" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="fr_hy" type="revolute">
+    <parent link="fr_hip"/>
+    <child link="fr_uleg"/>
+    <origin xyz="-0.066933 0.000107 0.048974" rpy="1.570796 0.000000 -1.570796"/>
+    <axis xyz="-0.000000 0.000000 -1.000000"/>
+    <limit lower="-2.5000" upper="2.5000" effort="100.00" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="fr_kn" type="revolute">
+    <parent link="fr_uleg"/>
+    <child link="fr_lleg"/>
+    <origin xyz="-0.323148 -0.033234 0.026842" rpy="-0.000000 0.000000 -1.570796"/>
+    <axis xyz="-0.000000 0.000000 -1.000000"/>
+    <limit lower="-2.8000" upper="0.0000" effort="95.50" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="fr_ank" type="fixed">
+    <parent link="fr_lleg"/>
+    <child link="fr_foot"/>
+    <origin xyz="0.025998 -0.345314 0.039158" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ============================== HIND LEFT ============================== -->
+  <link name="hl_hip">
+    <inertial>
+      <origin xyz="0.018467 0.000011 0.051327" rpy="0 0 0"/>
+      <mass value="0.2000"/>
+      <inertia ixx="2.356286e-04" ixy="0" ixz="0" iyy="3.322302e-04" iyz="0" izz="2.166016e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BL_shoulder.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BL_shoulder.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="hl_uleg">
+    <inertial>
+      <origin xyz="0.132109 -0.003910 0.050592" rpy="0 0 0"/>
+      <mass value="0.5000"/>
+      <inertia ixx="8.269146e-04" ixy="0" ixz="0" iyy="7.597763e-03" iyz="0" izz="7.574595e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BL_upper.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BL_upper.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="hl_lleg">
+    <inertial>
+      <origin xyz="-0.172611 0.012908 0.019533" rpy="0 0 0"/>
+      <mass value="0.2500"/>
+      <inertia ixx="2.401067e-04" ixy="0" ixz="0" iyy="3.061078e-03" iyz="0" izz="3.218428e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BL_lower.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BL_lower.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="hl_foot">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.05"/>
+      <inertia ixx="8e-6" ixy="0" ixz="0" iyy="8e-6" iyz="0" izz="8e-6"/>
+    </inertial>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><sphere radius="0.02"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="hl_hx" type="revolute">
+    <parent link="body"/>
+    <child link="hl_hip"/>
+    <origin xyz="-0.350092 0.157274 0.042294" rpy="1.570796 -0.000000 1.570796"/>
+    <axis xyz="0.000000 -0.000000 1.000000"/>
+    <limit lower="-1.2000" upper="1.2000" effort="100.00" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="hl_hy" type="revolute">
+    <parent link="hl_hip"/>
+    <child link="hl_uleg"/>
+    <origin xyz="0.066933 0.000107 0.051627" rpy="-1.570796 -0.000000 -1.570796"/>
+    <axis xyz="-0.000000 0.000000 1.000000"/>
+    <limit lower="-2.5000" upper="2.5000" effort="100.00" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="hl_kn" type="revolute">
+    <parent link="hl_uleg"/>
+    <child link="hl_lleg"/>
+    <origin xyz="0.323148 -0.033234 0.027000" rpy="0.000000 -0.000000 -3.141592"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit lower="-2.8000" upper="0.0000" effort="95.50" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="hl_ank" type="fixed">
+    <parent link="hl_lleg"/>
+    <child link="hl_foot"/>
+    <origin xyz="-0.345222 0.025816 0.039066" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ============================== HIND RIGHT ============================== -->
+  <link name="hr_hip">
+    <inertial>
+      <origin xyz="-0.018455 -0.000001 0.051327" rpy="0 0 0"/>
+      <mass value="0.2000"/>
+      <inertia ixx="2.356286e-04" ixy="0" ixz="0" iyy="3.322302e-04" iyz="0" izz="2.166016e-04"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BR_shoulder.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BR_shoulder.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="hr_uleg">
+    <inertial>
+      <origin xyz="-0.132100 -0.003910 0.050500" rpy="0 0 0"/>
+      <mass value="0.5000"/>
+      <inertia ixx="8.269146e-04" ixy="0" ixz="0" iyy="7.597763e-03" iyz="0" izz="7.574595e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BR_upper.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BR_upper.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="hr_lleg">
+    <inertial>
+      <origin xyz="0.012999 0.172625 0.019579" rpy="0 0 0"/>
+      <mass value="0.2500"/>
+      <inertia ixx="3.061078e-03" ixy="0" ixz="0" iyy="2.401068e-04" iyz="0" izz="3.218428e-03"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BR_lower.obj"/></geometry>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><mesh filename="meshes/BR_lower.obj"/></geometry>
+    </collision>
+  </link>
+
+  <link name="hr_foot">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.05"/>
+      <inertia ixx="8e-6" ixy="0" ixz="0" iyy="8e-6" iyz="0" izz="8e-6"/>
+    </inertial>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><sphere radius="0.02"/></geometry>
+    </collision>
+  </link>
+
+  <joint name="hr_hx" type="revolute">
+    <parent link="body"/>
+    <child link="hr_hip"/>
+    <origin xyz="-0.247438 0.041141 0.042294" rpy="-1.570796 0.000000 1.570796"/>
+    <axis xyz="0.000000 -0.000000 -1.000000"/>
+    <limit lower="-1.2000" upper="1.2000" effort="100.00" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="hr_hy" type="revolute">
+    <parent link="hr_hip"/>
+    <child link="hr_uleg"/>
+    <origin xyz="-0.066933 0.000107 0.051627" rpy="1.570796 0.000000 -1.570796"/>
+    <axis xyz="-0.000000 0.000000 -1.000000"/>
+    <limit lower="-2.5000" upper="2.5000" effort="100.00" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="hr_kn" type="revolute">
+    <parent link="hr_uleg"/>
+    <child link="hr_lleg"/>
+    <origin xyz="-0.323148 -0.033234 0.066158" rpy="-3.141593 0.000000 -1.570796"/>
+    <axis xyz="0.000000 0.000000 1.000000"/>
+    <limit lower="-2.8000" upper="0.0000" effort="95.50" velocity="20.00"/>
+    <dynamics damping="0" friction="0"/>
+  </joint>
+
+  <joint name="hr_ank" type="fixed">
+    <parent link="hr_lleg"/>
+    <child link="hr_foot"/>
+    <origin xyz="0.025998 0.345250 0.000000" rpy="0 0 0"/>
+  </joint>
+
+</robot>
