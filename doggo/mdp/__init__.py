@@ -1,12 +1,18 @@
-"""All the reward, event and observation functions the Doggo tasks use.
+"""All the reward, event, observation and termination functions the Doggo tasks use.
 
-Spot's locomotion functions are imported first (they work on Doggo because the body names
-match). Doggo's own come after, so where a name exists in both (joint_position_penalty),
-Doggo's version wins.
+Order matters: later imports win when two modules define the same name.
+    1. Isaac Lab's general functions (observations, events, terminations, commands, actions)
+    2. the locomotion and Spot functions, from our own copy in doggo/isaaclab_copy/
+    3. Doggo's own functions. joint_position_penalty exists in Spot's set too; ours replaces it.
 """
 
-from isaaclab_tasks.manager_based.locomotion.velocity.config.spot.mdp.events import *  # noqa: F401, F403
-from isaaclab_tasks.manager_based.locomotion.velocity.config.spot.mdp.rewards import *  # noqa: F401, F403
+from isaaclab.envs.mdp import *  # noqa: F401, F403
+
+from ..isaaclab_copy.spot_events import *  # noqa: F401, F403
+from ..isaaclab_copy.spot_rewards import *  # noqa: F401, F403
+from ..isaaclab_copy.velocity_curriculums import *  # noqa: F401, F403
+from ..isaaclab_copy.velocity_rewards import *  # noqa: F401, F403
+from ..isaaclab_copy.velocity_terminations import *  # noqa: F401, F403
 
 from .observations import feet_contact_obs  # noqa: F401
 from .rewards import (  # noqa: F401

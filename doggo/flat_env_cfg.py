@@ -26,8 +26,8 @@ from isaaclab.utils import configclass
 from isaaclab.utils.assets import ISAACLAB_NUCLEUS_DIR
 from isaaclab.utils.noise import AdditiveUniformNoiseCfg as Unoise
 
-import isaaclab_tasks.manager_based.locomotion.velocity.mdp as mdp
-from isaaclab_tasks.manager_based.locomotion.velocity.velocity_env_cfg import LocomotionVelocityRoughEnvCfg
+from . import mdp
+from .isaaclab_copy.velocity_env_cfg import LocomotionVelocityRoughEnvCfg
 
 from . import mdp as doggo_mdp
 from .doggo_cfg import DOGGO_CFG

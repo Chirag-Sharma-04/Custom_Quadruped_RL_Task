@@ -561,10 +561,11 @@ which is what you would load on the real robot.</p>
   <tr><td><code>flat_env_cfg.py</code></td><td>changed</td><td>Stage 1 task. Commands, randomization, rewards, end-of-episode rules.</td></tr>
   <tr><td><code>rough_env_cfg.py</code></td><td>new</td><td>Rough task: terrain, height scan, critic inputs, extra rewards.</td></tr>
   <tr><td><code>terrains.py</code></td><td>new</td><td>Railway and uneven-slope terrains, and the terrain mix.</td></tr>
-  <tr><td><code>mdp/__init__.py</code></td><td>changed</td><td>Collects Spot's functions and Doggo's own.</td></tr>
+  <tr><td><code>mdp/__init__.py</code></td><td>changed</td><td>Collects Isaac Lab's general functions, the copied locomotion and Spot functions, and Doggo's own.</td></tr>
   <tr><td><code>mdp/rewards.py</code></td><td>extended</td><td>Criss-cross penalty, fixed per-joint penalty, terrain-aware foot lift, stumble.</td></tr>
   <tr><td><code>mdp/observations.py</code></td><td>new</td><td>Foot contacts for the critic.</td></tr>
   <tr><td><code>mdp/symmetry.py</code></td><td>new</td><td>Left/right mirroring for training.</td></tr>
+  <tr><td><code>isaaclab_copy/</code></td><td>new</td><td>Isaac Lab's locomotion template, curriculum, terminations and Spot's rewards and events, copied unchanged (one import line edited) so the task doesn't depend on Isaac Lab's versions of them.</td></tr>
   <tr><td><code>agents/rsl_rl_ppo_cfg.py</code></td><td>changed</td><td>PPO settings for both tasks.</td></tr>
   <tr><td><code>scripts/drop_test.py</code></td><td>new</td><td>Drop the robot, print its physics, save a video.</td></tr>
   <tr><td><code>scripts/check_env.py</code></td><td>new</td><td>Build and run a task without training; mirror checks.</td></tr>
