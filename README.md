@@ -27,6 +27,7 @@ assets/            robot model
   doggo_v2_feet.usd  USD with fixed foot/shin collision -- this is what training uses
   prepare_usd.py     makes doggo_v2_feet.usd from doggo_v2.usd
 doggo/             the Isaac Lab task (envs, rewards, terrains, PPO config)
+  isaaclab_copy/     the locomotion template and Spot rewards it builds on, copied from Isaac Lab
   scripts/           drop test, env check, terrain preview, evaluation, video recording
 policy/            trained policy
   model_5199.pt      final checkpoint (rsl-rl)
@@ -40,6 +41,12 @@ videos/
 ## Setup
 
 Tested with Isaac Lab 2.3.2, Isaac Sim 5.1 and rsl-rl-lib 5.0.1.
+
+The task borrows Isaac Lab's locomotion template and most of Spot's reward terms. Those are
+copied into `doggo/isaaclab_copy/` rather than imported, so a newer Isaac Lab can't quietly
+change the rewards, the terrain curriculum or the scene under the trained policy. What still
+comes from Isaac Lab is the core API (managers, sensors, terrain generator, PPO runner), so a
+much newer version may still need small fixes.
 
 Isaac Lab picks up tasks from its `config/` folder, so link the task in there:
 
