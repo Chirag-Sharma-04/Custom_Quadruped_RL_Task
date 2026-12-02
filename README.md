@@ -1,125 +1,93 @@
-# Doggo — Isaac Lab Locomotion Task
+# Doggo locomotion
 
-Standalone Isaac Lab task package for the **Doggo** quadruped, modeled on
-Boston Dynamics' Spot Flat task with three doggo-specific changes
-(actuator type, self-collisions, init body height).
+Walking policy for Doggo, a 7 kg, 12-joint quadruped, trained in Isaac Lab. It handles rough
+ground, bumpy slopes up to about 29°, steps up to 14 cm, and walking along or across railway
+tracks with rails up to 15 cm high. It uses a height scan around the body, which on the real
+robot will come from a lidar or depth camera on the front. So far it has only run in sim.
 
-## What's in this package
+![Doggo crossing railway tracks](docs/img/run2_railway.png)
+
+## What's in here
 
 ```
-doggo_isaac_lab_task/
-├── pyproject.toml                                 (pip-installable)
-├── README.md                                      (this file)
-├── CLAUDE_HANDOFF.md                              (instructions for Claude on a new machine)
-├── doggo_tasks/
-│   ├── __init__.py                                gym.register
-│   ├── doggo_cfg.py                               DOGGO_CFG ArticulationCfg
-│   ├── flat_env_cfg.py                            DoggoFlatEnvCfg + _PLAY variant
-│   ├── assets/
-│   │   └── doggo_v2.usd                           ★ the rock-solid training asset (3 MB)
-│   ├── agents/
-│   │   ├── rsl_rl_ppo_cfg.py                      DoggoFlatPPORunnerCfg
-│   │   └── skrl_flat_ppo_cfg.yaml                 skrl PPO config
-│   └── mdp/
-│       └── __init__.py                            re-exports Spot's events + rewards
-└── scripts/
-    ├── train.py                                   wrapper around IsaacLab's train.py
-    ├── play.py                                    wrapper around IsaacLab's play.py
-    └── drop_test.py                               sanity: spawn doggo with no policy
+assets/            robot model
+  doggo_v2.urdf      URDF + meshes/ (the original CAD export)
+  doggo_v2.usd       original USD
+  doggo_v2_feet.usd  USD with fixed foot/shin collision -- this is what training uses
+  prepare_usd.py     makes doggo_v2_feet.usd from doggo_v2.usd
+doggo/             the Isaac Lab task (envs, rewards, terrains, PPO config)
+  scripts/           drop test, env check, terrain preview, evaluation, video recording
+policy/            trained policy
+  model_5199.pt      final checkpoint (rsl-rl)
+  params/            env.yaml and agent.yaml it was trained with
+docs/              doggo_setup.html: the full write-up of what was done and why
+videos/            the policy on railway, stairs and slopes
 ```
 
-The USD `doggo_tasks/assets/doggo_v2.usd` is **fully self-contained** (no external
-mesh files, no Nucleus dependencies). The package is plug-and-play once Isaac
-Lab is installed.
+## Setup
 
-## Prerequisites
+Tested with Isaac Lab 2.3.2, Isaac Sim 5.1 and rsl-rl-lib 5.0.1.
 
-- Isaac Sim 4.5 (or compatible) installed
-- Isaac Lab installed (e.g. `~/IsaacLab` with editable install in your conda env)
-- A working `isaaclab.sh -p` invocation that runs Python with all RL deps
-  (`gymnasium`, `numpy`, `torch`, `rsl_rl`, `isaaclab*`)
-
-If you can run Isaac Lab's stock Spot training:
-```bash
-cd ~/IsaacLab && ./isaaclab.sh -p scripts/reinforcement_learning/rsl_rl/train.py \
-    --task Isaac-Velocity-Flat-Spot-v0 --headless --num_envs 64 --max_iterations 5
-```
-…then this package will work the same way.
-
-## Install
-
-From the directory containing this README:
-```bash
-~/IsaacLab/_isaac_sim/python.sh -m pip install -e .
-```
-or use whatever Python invokes Isaac Lab on your system. The `-e` (editable)
-install means changes to the source files take effect immediately.
-
-## Train
+Isaac Lab picks up tasks from its `config/` folder, so link the task in there:
 
 ```bash
-# Default 4096 envs, 20 000 iters (~few hours on a 4090).
-~/IsaacLab/isaaclab.sh -p scripts/train.py \
-    --task Isaac-Velocity-Flat-Doggo-v0 \
-    --headless --num_envs 4096
+git clone <this repo> ~/doggo-locomotion
+export DOGGO=~/doggo-locomotion     # the scripts' usage notes assume this
+
+ln -s $DOGGO/doggo \
+  ~/IsaacLab/source/isaaclab_tasks/isaaclab_tasks/manager_based/locomotion/velocity/config/doggo
 ```
 
-The first run will print:
-```
-Registered doggo envs: ['Isaac-Velocity-Flat-Doggo-Play-v0', 'Isaac-Velocity-Flat-Doggo-v0']
-```
+That registers four tasks: `Isaac-Velocity-Flat-Doggo-v0`, `Isaac-Velocity-Rough-Doggo-v0`,
+and a `-Play-v0` version of each.
 
-Logs / checkpoints land in `~/IsaacLab/logs/rsl_rl/doggo_flat/<timestamp>/`.
+## Running the trained policy
 
-## Play (rollout a trained policy)
+From `~/IsaacLab`:
 
 ```bash
-~/IsaacLab/isaaclab.sh -p scripts/play.py \
-    --task Isaac-Velocity-Flat-Doggo-Play-v0 --num_envs 50
+# watch it walk (also exports policy.pt / policy.onnx next to the checkpoint)
+./isaaclab.sh -p scripts/reinforcement_learning/rsl_rl/play.py \
+    --task Isaac-Velocity-Rough-Doggo-Play-v0 --num_envs 50 \
+    --checkpoint $DOGGO/policy/model_5199.pt
+
+# success rate per terrain type and difficulty
+./isaaclab.sh -p $DOGGO/doggo/scripts/evaluate.py \
+    --checkpoint $DOGGO/policy/model_5199.pt --seconds 5 --robots_per_cell 32
+
+# record a video on one terrain
+./isaaclab.sh -p $DOGGO/doggo/scripts/record_video.py \
+    --task Isaac-Velocity-Rough-Doggo-Play-v0 --checkpoint $DOGGO/policy/model_5199.pt --only railway --level 1.0 --straight
 ```
 
-Pass `--checkpoint <path>` to load a specific checkpoint, or omit it to use the
-latest run.
+## Training
 
-## Sanity-check before committing to a long training run
-
-**Strongly recommended.** Run a short 200-iteration training to confirm
-nothing's catastrophically wrong:
 ```bash
-~/IsaacLab/isaaclab.sh -p scripts/train.py \
-    --task Isaac-Velocity-Flat-Doggo-v0 \
-    --headless --num_envs 1024 --max_iterations 200
+./isaaclab.sh -p scripts/reinforcement_learning/rsl_rl/train.py \
+    --task Isaac-Velocity-Rough-Doggo-v0 --headless
 ```
-If `Mean reward` trends upward and `Mean episode length` doesn't stay at the
-minimum, you're good to scale up.
 
-## Differences vs Spot Flat
+4096 robots, about 23 s per iteration on an NVIDIA GB10. The checkpoint here is from iteration
+5199, and the terrain curriculum had levelled off by about 2500.
 
-| What | Spot | Doggo |
-|---|---|---|
-| Knee actuator | `RemotizedPDActuatorCfg` w/ joint-parameter lookup (4-bar transmission) | `DelayedPDActuatorCfg` (direct revolute) |
-| Self-collisions | `True` | `False` (USD has no inter-link collision filters) |
-| Init body height | 0.5 m | 0.65 m |
-| Robot asset | Spot USD on Nucleus | bundled `doggo_tasks/assets/doggo_v2.usd` |
+## Results
 
-Everything else (observations, actions, commands, rewards, terminations,
-randomization, terrain, sim rates) is identical to Spot Flat.
+Each robot walks at 0.8 m/s for 5 s, 32 robots per cell, hardest two difficulty levels:
 
-## Customizing
+| terrain | success | falls | speed error |
+| --- | --- | --- | --- |
+| flat, rough, waves, boxes | 100% | 0% | 0.09-0.12 m/s |
+| slopes up / down | 100% | 0% | 0.13-0.17 m/s |
+| stairs up / down | 100% | 0% | 0.11-0.14 m/s |
+| railway | 100% | 0% | 0.12-0.13 m/s |
 
-- **Reward weights / new rewards** → `flat_env_cfg.py:DoggoRewardsCfg`
-- **Init pose** → `doggo_cfg.py:DOGGO_CFG.init_state.joint_pos`
-- **Actuator gains** → `doggo_cfg.py:DOGGO_CFG.actuators["doggo_legs"]`
-  (currently K=60, D=1.5, eff=100 N·m, vel=20 rad/s)
-- **PPO hyperparams** → `agents/rsl_rl_ppo_cfg.py`
-- **Override the USD path** → `export DOGGO_USD_PATH=/path/to/your.usd`
-- **Override IsaacLab path** → `export ISAACLAB_PATH=/path/to/IsaacLab`
+It trots, with each foot down about half the time, and walks with its feet 21-24 cm from the centre line.
 
-## Where else to find me
+Known weak spots:
+- It slows to about 0.45 m/s crossing rails when asked for 0.6.
+- Told to stop on the tracks, it keeps shuffling instead of settling.
+- The motor numbers (25 Nm, stiffness 30) are placeholders until we have the real motor specs.
+- The body frame in the CAD is about 10 cm off-centre sideways. The height scan and mirroring
+  account for it, but anything new that uses the body position needs to as well.
 
-- Issues / questions → talk to Claude with the `CLAUDE_HANDOFF.md` file open
-- Spot reference (what we modeled this on) →
-  `~/IsaacLab/source/isaaclab_tasks/isaaclab_tasks/manager_based/locomotion/velocity/config/spot/`
-
-## License
-BSD-3-Clause (mirrors Isaac Lab's licensing for the Spot config it adapts).
+More detail in `docs/doggo_setup.html`.

@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Doggo Training Setup</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1f2328; --muted: #5d6470; --line: #e3e0d8;
+    --card: #ffffff; --accent: #2f6f4f; --warn: #9a5b00; --bad: #a8322d;
+    --code-bg: #f2efe8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181b; --fg: #e6e6e3; --muted: #a0a6ad; --line: #2e3237;
+      --card: #1d2024; --accent: #7cc4a0; --warn: #e0a84f; --bad: #ef7f78;
+      --code-bg: #24282d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 16px/1.6 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; }
+  h2 { font-size: 22px; margin: 48px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  p, li { max-width: 72ch; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: 0.9em; }
+  pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto;
+        font-size: 13.5px; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14.5px; display: block; overflow-x: auto; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; white-space: nowrap; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin: 16px 0; }
+  .ok { color: var(--accent); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; }
+  img { max-width: 100%; border-radius: 8px; border: 1px solid var(--line); }
+  figure { margin: 16px 0; }
+  figcaption { color: var(--muted); font-size: 14px; margin-top: 6px; }
+  nav ol { columns: 2; column-gap: 32px; padding-left: 20px; margin: 0; }
+  @media (max-width: 640px) { nav ol { columns: 1; } }
+  .why { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--fg); }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Doggo: training setup for rough ground, slopes and railway tracks</h1>
+<p class="sub">29 November 2026 · NVIDIA GB10, Isaac Lab 2.3.2 / Isaac Sim 5.1, rsl-rl-lib 5.0.1</p>
+
+<div class="card">
+  <p><strong>Where things stand:</strong> everything needed to train is set up and tested, but
+  <strong>no training has been run yet</strong>. That's your call; the commands are in
+  <a href="#train">section 8</a>.</p>
+  <p>On the way we found and fixed one serious problem in the robot file: <span class="bad">the robot
+  was standing on its shins, not its feet</span>, so every reward that looks at the feet was
+  blind. That alone may explain why the earlier training runs on the laptop struggled. See
+  <a href="#feet">section 3</a>.</p>
+</div>
+
+<nav>
+  <ol>
+    <li><a href="#goal">The goal</a></li>
+    <li><a href="#start">What we started from</a></li>
+    <li><a href="#port">Moving it into the workspace</a></li>
+    <li><a href="#physics">Checking the robot's physics</a></li>
+    <li><a href="#terrain">The terrain</a></li>
+    <li><a href="#scan">Seeing the ground: the height scan</a></li>
+    <li><a href="#rewards">Rewards, and what changed</a></li>
+    <li><a href="#train">How to train and evaluate</a></li>
+    <li><a href="#checks">What we checked</a></li>
+    <li><a href="#risks">Open questions and risks</a></li>
+    <li><a href="#files">Every file, and what it's for</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================= -->
+<h2 id="goal">1. The goal</h2>
+<p>Train Doggo, a 12-joint four-legged robot, to walk in simulation in a way that looks natural
+and holds up when things get messy:</p>
+<ul>
+  <li>flat ground and uneven, bumpy ground</li>
+  <li>slopes of different steepness, with bumps on them</li>
+  <li>crossing railway tracks, and walking along them on the sleepers</li>
+</ul>
+<p>The real robot will have a 3D lidar or a depth camera on its face. So the policy is allowed to
+"see" the ground around it, as a grid of heights. For now this is simulation only.</p>
+
+<h3>How a policy like this is trained, in short</h3>
+<p>Thousands of copies of the robot (4096 by default) run in parallel in Isaac Sim. Fifty times a
+second each one gets a list of numbers describing its situation (how it's moving, its joint
+angles, the command, the ground around it) and the policy answers with 12 joint targets. A
+<em>reward</em> scores every step: plus points for following the command with a good trot, minus
+points for falling, slipping, jerky movement and so on. PPO, the training algorithm, slowly
+changes the policy to collect more reward. Nothing is learned from recorded data; it's all
+trial and error.</p>
+<p>So the work is mostly about three things: a correct robot model, terrain that teaches the
+right skills, and rewards that describe "walking well" without loopholes.</p>
+
+<!-- ============================================================= -->
+<h2 id="start">2. What we started from</h2>
+<p>The previous owner left a package called <code>robo_train</code>:</p>
+<ul>
+  <li><code>doggo_isaac_lab_task/</code>: an Isaac Lab task copied from Boston Dynamics' Spot
+  "flat ground" task, with Doggo swapped in, plus a fix for a gait problem where the feet crossed
+  under the body ("criss-cross").</li>
+  <li><code>doggo_files/</code>: the URDF robot description, 3D meshes, an older copy of the
+  package, and two ROS 2 nodes for running a policy outside Isaac.</li>
+  <li>Some notes about moving training between a laptop and an L40S GPU machine.</li>
+</ul>
+<p>There was no trained Doggo policy in it. We left <code>robo_train</code> exactly as it was and
+worked on copies.</p>
+
+<!-- ============================================================= -->
+<h2 id="port">3. Moving it into the workspace</h2>
+<p><strong>What:</strong> same layout as the G1, H1-2 and humanoid_v4 tasks.</p>
+<table>
+  <tr><th>Where</th><th>What</th></tr>
+  <tr><td><code>doggo/</code></td><td>task code</td></tr>
+  <tr><td><code>assets/</code></td><td>robot files (USD, URDF, meshes)</td></tr>
+  <tr><td><code>~/IsaacLab/source/isaaclab_tasks/.../velocity/config/doggo</code></td><td>symlink to the task folder</td></tr>
+  <tr><td><code>out/</code></td><td>pictures and videos from the check scripts</td></tr>
+</table>
+<p class="why"><strong>Why the symlink:</strong> Isaac Lab automatically imports every folder
+under <code>config/</code> and registers the tasks it finds there. That replaces the old
+<code>pip install -e .</code> step, and the code stays in this repo.</p>
+
+<p><strong>How:</strong> copied the files, changed the USD path in <code>doggo_cfg.py</code>,
+made the symlink, then confirmed Isaac Lab lists the tasks:</p>
+<pre><code>cd ~/IsaacLab
+./isaaclab.sh -p scripts/environments/list_envs.py | grep -i doggo</code></pre>
+
+<h3>First drop test</h3>
+<p>Before training anything, drop the robot on the ground with the policy holding the standing
+pose, and see whether it stays up (<code>scripts/drop_test.py</code>). It did: it settled at a
+height of 0.43 m with less than 2° of tilt. Two things in the output were wrong, though.</p>
+
+<h3 id="feet">Problem 1: the robot was standing on its shins <span class="bad">(serious)</span></h3>
+<p>The drop test lists which parts touch the ground. With the original file:</p>
+<pre><code>touching the ground: fl_lleg 16.2 N, fr_lleg 15.1 N, hl_lleg 18.5 N, hr_lleg 18.9 N
+                     (feet: 0 N)</code></pre>
+<p>All 68.7 N of the robot's weight went through the lower legs, none through the feet.</p>
+<p class="why"><strong>Why it matters:</strong> most of the "walk well" rewards (time each foot is
+in the air, diagonal feet moving together, feet not slipping) use the foot contact sensors.
+With the feet never touching, those rewards were reading nonsense. A robot told to stand still
+was even being <em>penalised</em> (air-time reward -5.6 instead of +5.4). On top of that, the old
+flat task ended the episode whenever a lower leg touched the ground, which, with this bug, is
+always.</p>
+<p><strong>Cause:</strong> each foot is a small collision sphere of 2 cm radius near the tip of
+the lower leg. But the lower leg's own collision shape covers the whole leg including the toe,
+and the toe is angled: standing, the part that meets the ground is 4.5 to 5 cm from that
+sphere. So the shin's shape always touched first.</p>
+
+<p><strong>First try (dropped):</strong> make the spheres 3 cm. That moved the contact to the
+feet, but the sphere then stuck out about 1.2 cm below the visible toe, and in the Isaac Sim
+window the robot visibly hovered. You spotted that.</p>
+
+<p><strong>Fix:</strong> make the collision match the visible leg.
+<code>assets/prepare_usd.py</code> takes each lower-leg mesh and splits it in two:</p>
+<ul>
+  <li><strong>toe:</strong> every point within 8 cm of the foot centre, wrapped in a convex shape
+  and attached to the <em>foot</em> body</li>
+  <li><strong>shin:</strong> the real triangles of the rest of the leg (5 mm overlap), attached to
+  the lower leg. PhysX splits it into several convex pieces ("convex decomposition") so it
+  follows the curved, open frame of the leg. A single convex shape filled in the inside of the
+  curve and was 1 to 2 cm too fat on one side, which matters when stepping close to a rail.</li>
+</ul>
+<figure>
+  <img src="img/leg_colliders.png" alt="Each lower leg with its toe and shin collision shapes drawn over the visible mesh">
+  <figcaption>Each lower leg from three sides. Grey: visible mesh. Orange: foot (toe) collision.
+  Blue: the shin mesh given to PhysX, which splits it into convex pieces that follow it closely.
+  Made with <code>assets/show_leg_colliders.py</code>.</figcaption>
+</figure>
+<p>The old spheres and whole-leg shapes are switched off, not deleted. The result is saved as
+<code>doggo_v2_feet.usd</code>; the original file is untouched. We tried 4 cm and 5 cm toe
+regions first, but the front-right leg still stood on its shin, because the real contact spot
+sits right at that distance. 8 cm covers it on all four legs. After the fix, standing:</p>
+<pre><code>touching the ground: fl_foot 20.4 N, fr_foot 15.4 N, hl_foot 11.3 N, hr_foot 21.6 N
+lowest point above ground:  toes  -0.6 to 0.0 mm      shins  +5.4 to +10.0 cm</code></pre>
+<figure>
+  <img src="img/toe_closeup.png" alt="Close-up of Doggo's feet resting on the ground">
+  <figcaption>Close-up after the fix: the visible toe rests on the ground, no gap.</figcaption>
+</figure>
+<figure>
+  <img src="img/drop_test.png" alt="Doggo standing after being dropped, three moments">
+  <figcaption>Drop test: spawned, landing, settled.</figcaption>
+</figure>
+<p class="warn">CAD quirk: the front-right lower-leg mesh is a rotated copy of the front-left one,
+not a mirror image. So the two front toes touch the ground at slightly different spots (2.6 cm
+and 4.6 cm from the foot centre) and the standing robot leans about 2.5° to one side. Small,
+but worth fixing in the CAD export if you redo it.</p>
+
+<h3>Problem 2: spawning 23 cm in the air</h3>
+<p>The robot was placed at 0.65 m and settles at about 0.43 m, so every reset dropped it more
+than 20 cm. Lowered the spawn height to 0.45 m.</p>
+
+<!-- ============================================================= -->
+<h2 id="physics">4. Checking the robot's physics</h2>
+<p>Measured from the robot file with the drop test:</p>
+<table>
+  <tr><th>What</th><th>Value</th></tr>
+  <tr><td>Total mass</td><td>7.0 kg (body 3.0, each hip 0.2, upper leg 0.5, lower leg 0.25, foot 0.05)</td></tr>
+  <tr><td>Standing height (body frame)</td><td>0.43 to 0.45 m</td></tr>
+  <tr><td>Leg length (hip to foot)</td><td>about 0.45 m</td></tr>
+  <tr><td>Largest torque while standing</td><td>4.7 Nm (hind knees)</td></tr>
+</table>
+
+<p>Spot weighs about 32 kg, and many settings had been copied straight from Spot. For a robot a
+quarter of the size they were way off, so we rescaled them:</p>
+<table>
+  <tr><th>Setting</th><th>Was (Spot)</th><th>Now</th><th>Why</th></tr>
+  <tr><td>Max motor torque</td><td>100 Nm</td><td>25 Nm</td><td>About 5x what standing needs, and what robots this size have (Unitree Go1, 12 kg: 23.7 Nm). With 100 Nm the policy could learn moves the real motors can't do.</td></tr>
+  <tr><td>Motor stiffness / damping</td><td>60 / 1.5</td><td>30 / 0.75</td><td>Stiff joints on a light robot give a stompy, jittery gait. Close to the Go1/Go2 settings in Isaac Lab.</td></tr>
+  <tr><td>Action scale</td><td>0.2</td><td>0.25</td><td>Each policy output = 0.25 rad of joint movement, the Isaac Lab default for quadrupeds.</td></tr>
+  <tr><td>Speed commands</td><td>-2 to 3 m/s forward, ±1.5 sideways, ±2 rad/s</td><td>-1 to 1.5, ±0.6, ±1.5</td><td>3 m/s is a gallop for 0.45 m legs. We want a natural walk and trot.</td></tr>
+  <tr><td>Random extra body mass</td><td>±2.5 kg</td><td>-0.5 to +1.5 kg</td><td>±2.5 kg is ±35% of the robot. Now it's "a bit lighter, or carrying a sensor or battery".</td></tr>
+  <tr><td>Random kick at reset</td><td>up to 1.5 m/s, 0.7 rad/s</td><td>up to 0.5 m/s, 0.3 rad/s</td><td>Scaled to the robot's size. Shoves during the episode still test recovery.</td></tr>
+  <tr><td>Robots told to stand still</td><td>10%</td><td>20%</td><td>Learning to stop cleanly is part of looking natural (G1/H1-2 use 25%).</td></tr>
+  <tr><td>Starting exploration noise</td><td>1.5</td><td>1.0</td><td>1.5 means a lot of random flailing early on. 1.0 is the default for every other quadruped.</td></tr>
+</table>
+<p class="warn">The motor numbers are educated guesses. Once you have the real motor specs
+(max torque, max speed), put them in <code>doggo_cfg.py</code>.</p>
+
+<h3>The body frame is off-centre</h3>
+<p>The robot's reference point (its "body frame") is not in the middle of the robot. At rest the
+feet are at y = +0.38 m and y = -0.18 m, so the real centre line is 0.099 m to the side, and
+the middle front-to-back is 4 cm behind the frame. We checked what this affects:</p>
+<ul>
+  <li><span class="ok">Speed and turning:</span> Isaac Lab measures the body's speed at its centre
+  of mass, which <em>is</em> on the real centre line. So turning on the spot turns around the
+  middle. Nothing to fix.</li>
+  <li><span class="warn">Height scan:</span> by default it would be centred on the body frame,
+  i.e. 10 cm to one side. We shifted it (section 6).</li>
+  <li><span class="ok">Criss-cross penalty:</span> already corrected for the 0.099 m offset by the
+  previous owner.</li>
+</ul>
+
+<!-- ============================================================= -->
+<h2 id="terrain">5. The terrain</h2>
+<p>Isaac Lab builds the training world from 8 m x 8 m tiles arranged in 10 rows (difficulty
+levels) and 20 columns (variety). Robots start on the easier rows. A robot that walks far enough
+during an episode gets moved one row harder; one that doesn't gets moved easier. This is the
+"terrain curriculum", and it means the robot always trains near the edge of what it can do.</p>
+
+<table>
+  <tr><th>Terrain</th><th>Share</th><th>Easiest → hardest</th><th>Teaches</th></tr>
+  <tr><td>railway</td><td>30%</td><td>rails 5 → 15 cm above sleepers, embankment 0 → 12 cm</td><td>crossing and walking along tracks</td></tr>
+  <tr><td>slope up / down</td><td>12% + 12%</td><td>0° → 29°, bumps 0 → 4 cm</td><td>uneven hills, both directions</td></tr>
+  <tr><td>rough</td><td>15%</td><td>random bumps 1 to 8 cm</td><td>bumpy ground</td></tr>
+  <tr><td>waves</td><td>8%</td><td>2 → 15 cm high rolling ground</td><td>smoothly changing slopes</td></tr>
+  <tr><td>boxes</td><td>8%</td><td>2 → 12 cm random blocks</td><td>stepping on and off things</td></tr>
+  <tr><td>stairs up / down</td><td>5% + 5%</td><td>steps 3 → 14 cm</td><td>lifting feet high on purpose (helps with rails)</td></tr>
+  <tr><td>flat</td><td>5%</td><td>-</td><td>keeps the basic gait sharp</td></tr>
+</table>
+
+<figure>
+  <img src="img/terrain_preview.png" alt="Height maps of all terrain types at difficulty 0, 0.5 and 1">
+  <figcaption>Every terrain type at easiest, middle and hardest difficulty, seen from above
+  (colour = height, red + = where the robot starts). Made with <code>scripts/terrain_preview.py</code>.</figcaption>
+</figure>
+
+<h3>The railway tile (new)</h3>
+<p>Isaac Lab has nothing like a railway, so we wrote one (<code>terrains.py</code>). Each tile
+gets one or two tracks at a random angle, built from real dimensions:</p>
+<ul>
+  <li>a gravel embankment with a flat top and 30° sides</li>
+  <li>wooden sleepers, 2.6 m x 0.25 m, about every 0.6 m (slightly uneven, like real ones),
+  sticking 2 to 6 cm out of the gravel</li>
+  <li>two rails, 7 cm wide, 1.435 m apart (standard gauge)</li>
+</ul>
+<p>The robot starts <strong>between the rails</strong> 35% of the time (to learn walking along
+the sleepers) and <strong>next to the track</strong> otherwise (to learn crossing). The speed
+command points in a random direction relative to the track, so it gets every crossing angle.</p>
+<p class="why"><strong>How hard is the hardest row?</strong> A 15 cm rail on top of 6 cm of sleeper
+means stepping over something about 21 cm above the gravel. Doggo's legs are about 45 cm long,
+so that's like a person stepping over something knee-high. It's doable but needs a deliberate
+high step, which is why the height scan and the stairs tiles matter.</p>
+<figure>
+  <img src="img/railway.png" alt="Doggo standing between the rails of a railway tile">
+  <figcaption>Doggo spawned between the rails on a hard railway tile (no policy, just standing).</figcaption>
+</figure>
+<p><strong>A detail worth knowing:</strong> tracks are longer than the tile and laid at an angle,
+so their ends have to be cut off at the tile edge. trimesh can do that, but only with the
+<code>shapely</code> package, which Isaac Sim doesn't include. All the track pieces are convex
+shapes, so <code>clip_to_tile()</code> does the cut by hand instead of adding a dependency.</p>
+
+<h3>Uneven slopes (new)</h3>
+<p>Isaac Lab's slopes are perfectly smooth pyramids. Real hills aren't, so
+<code>rough_slope_terrain()</code> copies Isaac's pyramid and adds stone-sized bumps (20 cm
+wide, up to ±4 cm) on top. The pyramid shape also means the steepness changes as you walk
+across it, which gives "varying slopes" for free.</p>
+
+<!-- ============================================================= -->
+<h2 id="scan">6. Seeing the ground: the height scan</h2>
+<p><strong>What:</strong> 187 ground heights, on a 0.1 m grid covering 1.6 m front-to-back and
+1.0 m side-to-side around the robot. In simulation they're measured by shooting rays straight
+down from above the robot. The grid turns with the robot but stays level when it tilts.</p>
+<p><strong>Why a grid all around, when the camera only looks forward?</strong> On a real robot
+the camera or lidar builds a height map as the robot walks. By the time the hind feet reach a
+rail, the camera saw it a second earlier. So a grid that also covers the ground under and behind
+the robot is realistic, as long as the real robot runs a height-mapping node. The hind legs need
+to know where the rail is just as much as the front legs.</p>
+<p><strong>Placement:</strong> centred on the robot's real centre line (0.099 m from the body
+frame, see section 4), so it's the same on both sides, and shifted 10 cm forward because the
+ground ahead matters more.</p>
+<p><strong>Noise:</strong> ±5 cm random error on every height, about what a height map from a
+depth camera gives. This is on during training, so the policy doesn't trust the map blindly.</p>
+
+<h3>Policy and critic see different things</h3>
+<p>PPO trains two networks: the <em>policy</em> (which drives the robot) and the <em>critic</em>
+(which only exists during training and judges how good a situation is). They can be given
+different information:</p>
+<table>
+  <tr><th></th><th>Policy (235 numbers)</th><th>Critic (239 numbers)</th></tr>
+  <tr><td>body speed, turn rate, gravity direction</td><td>with noise</td><td>exact</td></tr>
+  <tr><td>command</td><td>yes</td><td>yes</td></tr>
+  <tr><td>joint angles and speeds, last action</td><td>with noise</td><td>exact</td></tr>
+  <tr><td>height scan (187)</td><td>with ±5 cm noise</td><td>exact</td></tr>
+  <tr><td>which feet are on the ground (4)</td><td>no</td><td>yes</td></tr>
+</table>
+<p class="why"><strong>Why:</strong> the policy only gets what a real robot could have, so it
+transfers. The critic gets the truth, so it judges better and training is faster and steadier.
+This is called an asymmetric critic.</p>
+
+<!-- ============================================================= -->
+<h2 id="rewards">7. Rewards, and what changed</h2>
+<p>We kept Spot's reward set, which is well tested, and changed only what was wrong or missing.</p>
+
+<h3>Problem 3: the per-joint penalties were all the same penalty</h3>
+<p>The criss-cross fix added three "stay near the standing pose" penalties: one for the
+sideways hip joints (weight -2), one for the knees (-1), one for the forward/back hips (-0.7).
+But Spot's <code>joint_position_penalty</code> ignores which joints you give it and always uses
+all 12. So these were three copies of the same whole-body penalty, adding up to -3.7. We wrote a
+version that only looks at the joints it's given (<code>mdp/rewards.py</code>), so the weights
+now do what they say.</p>
+
+<h3>Problem 4: foot height was measured from sea level</h3>
+<p>Spot's foot-lift reward checks how high a swinging foot is above z = 0. That's fine on flat
+ground, but on a 1 m hill every foot looks 1 m high, and on the railway embankment it's wrong
+too. The rough task uses <code>foot_clearance_terrain_reward</code>, which measures from the ground
+right under each foot, using the height scan the robot already has.</p>
+
+<h3>New on rough ground</h3>
+<table>
+  <tr><th>Term</th><th>Weight</th><th>What it does</th></tr>
+  <tr><td>feet_stumble</td><td>-1.0</td><td>A foot pushed more sideways than up means a toe hit the side of a rail or step instead of landing on top.</td></tr>
+  <tr><td>leg_contact</td><td>-1.0</td><td>Shins or hips touching the terrain. A penalty, not the end of the episode: brushing a rail with a shin is survivable, and ending the episode would teach the robot to avoid tracks.</td></tr>
+  <tr><td>foot_clearance</td><td>+0.75</td><td>Swinging feet about 10 cm above the ground under them (terrain-aware version, see above).</td></tr>
+  <tr><td>base_orientation</td><td>-3 → -1.5</td><td>Lets the body lean a little on slopes and steps.</td></tr>
+</table>
+
+<h3>Full reward list (rough task)</h3>
+<table>
+  <tr><th>Term</th><th>Weight</th><th>Rewards / penalises</th></tr>
+  <tr><td>base_linear_velocity</td><td>+5</td><td>following the speed command</td></tr>
+  <tr><td>base_angular_velocity</td><td>+5</td><td>following the turn command</td></tr>
+  <tr><td>gait</td><td>+10</td><td>a trot: diagonal feet moving together</td></tr>
+  <tr><td>air_time</td><td>+5</td><td>steps of about 0.3 s in the air when walking, all feet down when standing</td></tr>
+  <tr><td>foot_clearance</td><td>+0.75</td><td>lifting feet about 10 cm</td></tr>
+  <tr><td>feet_lateral_distance</td><td>-50</td><td>feet within 8 cm of the centre line (criss-cross)</td></tr>
+  <tr><td>base_orientation</td><td>-1.5</td><td>body tilted</td></tr>
+  <tr><td>base_motion</td><td>-2</td><td>body bouncing and rocking</td></tr>
+  <tr><td>joint_pos_hx / kn / hy</td><td>-2 / -1 / -0.7</td><td>joints far from the standing pose (hy 5x when standing still)</td></tr>
+  <tr><td>action_smoothness</td><td>-1</td><td>jerky commands</td></tr>
+  <tr><td>air_time_variance</td><td>-1</td><td>legs stepping with different rhythms (limping)</td></tr>
+  <tr><td>foot_slip</td><td>-0.5</td><td>feet sliding on the ground</td></tr>
+  <tr><td>feet_stumble</td><td>-1</td><td>toes hitting edges</td></tr>
+  <tr><td>leg_contact</td><td>-1</td><td>shins or hips touching things</td></tr>
+  <tr><td>joint_torques / joint_vel / joint_acc</td><td>small</td><td>wasted effort</td></tr>
+</table>
+
+<h3>Left/right mirroring</h3>
+<p>Every batch of experience is also given to PPO mirrored left to right
+(<code>mdp/symmetry.py</code>). A rail stepped over with the left legs becomes a rail stepped over
+with the right legs. This doubles the data and pushes the gait to be the same on both sides,
+which is a big part of looking natural.</p>
+<p>We only mirror left/right. Isaac Lab's ANYmal example also mirrors front/back, but that
+needs the front and hind legs to be mirror images. Doggo's knees all bend the same way, so a
+front/back flip would show the policy poses the robot can't make.</p>
+
+<h3>Other robustness settings</h3>
+<ul>
+  <li>sensor noise on everything the policy sees</li>
+  <li>random grip (friction 0.3 to 1.0) and extra mass (-0.5 to +1.5 kg)</li>
+  <li>centre of mass moved randomly by up to 3 cm</li>
+  <li>motors randomly ±15% stronger or weaker at every reset</li>
+  <li>a 0 to 8 ms delay on every motor command</li>
+  <li>a shove of up to 0.5 m/s every 8 to 12 s</li>
+</ul>
+
+<!-- ============================================================= -->
+<h2 id="train">8. How to train and evaluate</h2>
+<p>Run all of this from <code>~/IsaacLab</code> with the <code>lab</code> conda env active.
+Logs and checkpoints go to <code>~/IsaacLab/logs/rsl_rl/doggo_flat/</code> and
+<code>.../doggo_rough/</code>.</p>
+
+<h3>Step 1: a short test run (recommended)</h3>
+<pre><code>./isaaclab.sh -p scripts/reinforcement_learning/rsl_rl/train.py \
+    --task Isaac-Velocity-Flat-Doggo-v0 --headless --num_envs 1024 --max_iterations 200</code></pre>
+<p>Check that the mean reward goes up and the episode length grows. If episodes stay very short,
+something makes the robot fall straight away.</p>
+
+<h3>Step 2: flat ground (stage 1)</h3>
+<pre><code>./isaaclab.sh -p scripts/reinforcement_learning/rsl_rl/train.py \
+    --task Isaac-Velocity-Flat-Doggo-v0 --headless</code></pre>
+<p>Default: 4096 robots, 5000 iterations. This checks that the gait itself is good before
+adding terrain. Watch a video of the result: a clean diagonal trot, feet on their own side,
+standing still when told to.</p>
+
+<h3>Step 3: the rough task</h3>
+<pre><code>./isaaclab.sh -p scripts/reinforcement_learning/rsl_rl/train.py \
+    --task Isaac-Velocity-Rough-Doggo-v0 --headless</code></pre>
+<p>Default: 4096 robots, 15000 iterations. This starts from scratch, not from the flat policy,
+because the rough policy has the height scan as extra inputs (235 instead of 48), so the flat
+network doesn't fit.</p>
+<p><strong>What to watch in TensorBoard</strong> (<code>tensorboard --logdir ~/IsaacLab/logs/rsl_rl/doggo_rough</code>):</p>
+<ul>
+  <li><code>Curriculum/terrain_levels</code>: the average difficulty row. It should climb steadily.
+  If it flattens out low, the robot is stuck on some terrain; check which with step 4.</li>
+  <li><code>Train/mean_episode_length</code>: near 1000 (20 s) means robots rarely fall.</li>
+  <li><code>Episode_Reward/gait</code> and <code>air_time</code>: should rise. If they stay near 0, the
+  robot is shuffling instead of trotting.</li>
+  <li><code>Episode_Reward/feet_stumble</code>, <code>leg_contact</code>: should shrink.</li>
+</ul>
+<p>Measured on an NVIDIA GB10: about 23 s per iteration with 4096 robots (video recording costs almost
+nothing), so 1000 iterations take about 6.5 hours.</p>
+<h3>Lesson from run 1: commands must be headings</h3>
+<p>Run 1 (started 29 Nov) walked well within 300 iterations (98.9% of episodes lasted the full 20 s)
+but its terrain level fell from 3.5 to about 1.4 and stayed there. Cause: the commands were plain
+turn rates copied from Spot's flat task, so robots walked in circles and could never end up the
+4 m from their start that the curriculum needs for a promotion. Good walkers were even demoted for
+"not covering the distance". The rough task now uses heading commands (face a random direction,
+then walk straight). Measured with the run-1 policy at iteration 2000 over one episode:</p>
+<table>
+  <tr><th>Commands</th><th>Median distance from start</th><th>Robots that would be promoted</th></tr>
+  <tr><td>turn rates (run 1)</td><td>2.6 m</td><td>40%</td></tr>
+  <tr><td>headings (now)</td><td>7.9 m</td><td>79%</td></tr>
+</table>
+<p>With headings, the resumed run's terrain level rose from 3.3 to 4.4 in its first 95 iterations.</p>
+
+<h3>Lesson from run 1: the stance was too wide</h3>
+<p>In the videos the legs looked splayed. Measured with the iteration-2000 policy walking at
+0.8 m/s: sideways hip angle 0.28 to 0.32 rad, feet 31 to 33 cm from the centre line. The starting
+pose had the sideways hips at 0.2 rad (from the criss-cross fix), and the "stay near the starting
+pose" penalty then pulled the legs <em>out</em>. Changes:</p>
+<ul>
+  <li>starting pose sideways hips 0.2 → 0.05 rad: standing, the feet are now 21 to 22 cm from the
+  centre line instead of 28 cm</li>
+  <li>the criss-cross penalty now also has an upper limit: a foot further than 26 cm out is
+  penalised the same way as one closer than 8 cm</li>
+</ul>
+
+<h3>Feet spawning inside rails</h3>
+<p>Bringing the legs in lowered the feet by about 5 cm, so the spawn height went from 0.45 to
+0.53 m. Checking 3072 randomized resets with exact downward rays then found 39 robots with a foot
+inside the terrain, all on railway tiles, almost all in the first 0.2 s: the spawn height was set
+from the sleepers, but a robot shifted up to 0.5 m from the centre could land a foot right on a
+rail, up to 15 cm higher. A foot that starts inside a rail can be pushed out the wrong side and
+fall through. Railway tiles now set their spawn height from the highest point within 1.2 m of the
+centre. After the fix: 0 of 3072.</p>
+
+<h3>Run 2 results (resumed from iteration 2200 with all fixes, finished at 5200)</h3>
+<p>Run folder <code>~/IsaacLab/logs/rsl_rl/doggo_rough/2026-11-30_14-08-52/</code>, final checkpoint
+<code>model_5199.pt</code>. Terrain level climbed from 3.7 to 6.2 by iteration 2500, then held at
+about 5.85 (robots that clear the hardest row are sent back to a random row, so a policy that has
+mastered everything still averages mid-range). Falls during training: about 5%.</p>
+<p>Evaluation, walking 0.8 m/s for 5 s (about 4 m, so each robot stays on its own tile), 32 robots
+per cell, two hardest of five difficulty bands:</p>
+<table>
+  <tr><th>Terrain</th><th>Success (hardest two bands)</th><th>Falls</th><th>Speed error (m/s)</th></tr>
+  <tr><td>flat, rough, waves, boxes</td><td>100%</td><td>0%</td><td>0.09 to 0.12</td></tr>
+  <tr><td>slopes up / down (to about 29°)</td><td>100%</td><td>0%</td><td>0.13 to 0.17</td></tr>
+  <tr><td>stairs up / down (to 14 cm)</td><td>100%</td><td>0%</td><td>0.11 to 0.14</td></tr>
+  <tr><td>railway (rails to 15 cm)</td><td>100%</td><td>0%</td><td>0.12 to 0.13</td></tr>
+</table>
+<p>Stance while walking: feet 21 to 24 cm from the centre line (run 1: 31 to 33 cm). Commands are
+tracked on railway, stairs and slopes (forward, sideways, backwards, turning), and each foot is on
+the ground about half the time while moving, i.e. a trot.</p>
+<figure>
+  <img src="img/run2_railway.png" alt="Doggo walking across several railway tracks">
+  <figcaption>Hardest railway tiles, walking mostly straight: climbing the embankment, stepping
+  over both rails, crossing the next tracks. No falls in 28 s. Video:
+  <code>videos/doggo_run2_railway.mp4</code>.</figcaption>
+</figure>
+<p class="warn">Weak spots seen: it slows to about 0.45 m/s while crossing rails when asked for 0.6,
+and when told to stop while standing on the tracks it keeps shifting its feet instead of settling.</p>
+
+<h3>Step 4: score it per terrain</h3>
+<pre><code>./isaaclab.sh -p $DOGGO/doggo/scripts/evaluate.py \
+    --checkpoint ~/IsaacLab/logs/rsl_rl/doggo_rough/&lt;run&gt;/model_15000.pt \
+    --csv $DOGGO/out/eval.csv</code></pre>
+<p>It builds a test field with one column per terrain type and five difficulty rows, sends 8
+robots onto every cell, tells them to walk at 0.8 m/s for 15 s, and prints a table:</p>
+<pre><code>  terrain      level robots  success  falls  dist m  v_err
+  railway          4      8      88%    12%   10.81   0.12
+  ...</code></pre>
+<p>(Numbers above are made up to show the format.) <em>success</em> = still upright and covered
+at least half the commanded distance. This is how you find out which terrain is the weak
+spot, instead of guessing from a single average.</p>
+
+<h3>Watching it</h3>
+<pre><code>./isaaclab.sh -p scripts/reinforcement_learning/rsl_rl/play.py \
+    --task Isaac-Velocity-Rough-Doggo-Play-v0 --num_envs 50 --checkpoint &lt;path&gt;</code></pre>
+<p>This also writes <code>exported/policy.pt</code> and <code>policy.onnx</code> next to the checkpoint,
+which is what you would load on the real robot.</p>
+
+<!-- ============================================================= -->
+<h2 id="checks">9. What we checked</h2>
+<p>None of this is training. Each check builds the task and runs it with zero or random actions.</p>
+<table>
+  <tr><th>Check</th><th>Result</th></tr>
+  <tr><td>Isaac Lab registers all 4 Doggo tasks</td><td class="ok">yes</td></tr>
+  <tr><td>Drop test: robot stands in its starting pose</td><td class="ok">settles at 0.42-0.45 m (depends on the tile), under 2° tilt</td></tr>
+  <tr><td>Feet carry the weight (after the fix)</td><td class="ok">11 to 22 N per foot, 0 on shins, toes within 0.6 mm of the ground</td></tr>
+  <tr><td>Rough task builds and runs, 64 robots, random actions</td><td class="ok">no NaN or infinity values</td></tr>
+  <tr><td>Flat task builds and runs</td><td class="ok">no NaN or infinity values</td></tr>
+  <tr><td>Every reward term gives sensible values (none stuck at 0 or exploding)</td><td class="ok">yes</td></tr>
+  <tr><td>Standing robot: air_time reward positive, no shin contact</td><td class="ok">+5.30 (was -5.6), leg_contact 0</td></tr>
+  <tr><td>Mirroring an observation twice gives it back exactly</td><td class="ok">difference 0</td></tr>
+  <tr><td>A standing robot looks the same as its mirror image (proves the height scan is centred and the hip signs are right)</td><td class="ok">height scan identical, joints within 0.09 rad (the FR toe quirk, see section 3)</td></tr>
+  <tr><td>The mirroring call PPO makes during training</td><td class="ok">64 samples in, 128 out</td></tr>
+  <tr><td>PPO runner accepts the rough settings (critic + mirroring)</td><td class="ok">yes</td></tr>
+  <tr><td>Evaluation script runs end to end (untrained network)</td><td class="ok">yes, 0% success as expected</td></tr>
+  <tr><td>Railway geometry looks right (preview + video)</td><td class="ok">yes, see section 5</td></tr>
+</table>
+<p>To rerun any of these: <code>scripts/drop_test.py</code>, <code>scripts/check_env.py</code>
+(add <code>--standing</code> for the mirror test), <code>scripts/terrain_preview.py</code>,
+<code>scripts/evaluate.py --checkpoint random</code>. Logs from our runs are in
+<code>out/</code>.</p>
+
+<!-- ============================================================= -->
+<h2 id="risks">10. Open questions and risks</h2>
+<ul>
+  <li><span class="warn">Real motor specs.</span> 25 Nm, 20 rad/s, stiffness 30 are guesses. If
+  the real motors are weaker, the policy will ask for moves they can't do.</li>
+  <li><span class="warn">Is the hardest railway row too hard?</span> About 21 cm above the gravel
+  for a 45 cm leg. If the curriculum stalls on railway, lower <code>rail_height_range</code> in
+  <code>terrains.py</code> to (0.05, 0.12) first.</li>
+  <li><span class="warn">The body frame is off-centre</span> by 10 cm. We worked around it
+  (height scan, mirroring, criss-cross penalty), but anything new that uses the body position
+  needs to remember it. Fixing it properly means re-authoring the joints in the USD.</li>
+  <li><span class="warn">Foot collision.</span> The foot is now the bottom 8 cm of the leg mesh.
+  If the real robot has a rubber foot pad that isn't in the CAD, the collision should include it.</li>
+  <li><span class="warn">Height map on the real robot.</span> The policy expects 187 heights on a
+  10 cm grid around the body. The real robot will need a mapping node (for example
+  elevation_mapping on ROS 2) that produces exactly that from the lidar or camera.</li>
+  <li><span class="warn">Untested:</span> the exported policy outside Isaac Sim, and anything on
+  the real robot.</li>
+</ul>
+
+<!-- ============================================================= -->
+<h2 id="files">11. Every file, and what it's for</h2>
+<h3>doggo/</h3>
+<table>
+  <tr><th>File</th><th>Status</th><th>What it does</th></tr>
+  <tr><td><code>__init__.py</code></td><td>rewritten</td><td>Registers the 4 tasks with Isaac Lab.</td></tr>
+  <tr><td><code>doggo_cfg.py</code></td><td>changed</td><td>The robot: USD file, start pose, motors.</td></tr>
+  <tr><td><code>flat_env_cfg.py</code></td><td>changed</td><td>Stage 1 task. Commands, randomization, rewards, end-of-episode rules.</td></tr>
+  <tr><td><code>rough_env_cfg.py</code></td><td>new</td><td>Rough task: terrain, height scan, critic inputs, extra rewards.</td></tr>
+  <tr><td><code>terrains.py</code></td><td>new</td><td>Railway and uneven-slope terrains, and the terrain mix.</td></tr>
+  <tr><td><code>mdp/__init__.py</code></td><td>changed</td><td>Collects Spot's functions and Doggo's own.</td></tr>
+  <tr><td><code>mdp/rewards.py</code></td><td>extended</td><td>Criss-cross penalty, fixed per-joint penalty, terrain-aware foot lift, stumble.</td></tr>
+  <tr><td><code>mdp/observations.py</code></td><td>new</td><td>Foot contacts for the critic.</td></tr>
+  <tr><td><code>mdp/symmetry.py</code></td><td>new</td><td>Left/right mirroring for training.</td></tr>
+  <tr><td><code>agents/rsl_rl_ppo_cfg.py</code></td><td>changed</td><td>PPO settings for both tasks.</td></tr>
+  <tr><td><code>scripts/drop_test.py</code></td><td>new</td><td>Drop the robot, print its physics, save a video.</td></tr>
+  <tr><td><code>scripts/check_env.py</code></td><td>new</td><td>Build and run a task without training; mirror checks.</td></tr>
+  <tr><td><code>scripts/terrain_preview.py</code></td><td>new</td><td>Picture of every terrain type at several difficulties.</td></tr>
+  <tr><td><code>scripts/evaluate.py</code></td><td>new</td><td>Success rate per terrain type and difficulty.</td></tr>
+  <tr><td><code>README.md</code></td><td>new</td><td>Quick reference.</td></tr>
+  <tr><td><code>docs/doggo_setup.html</code></td><td>new</td><td>This page.</td></tr>
+</table>
+<p>Removed: <code>agents/skrl_flat_ppo_cfg.yaml</code> (skrl isn't used here).</p>
+
+<h3>assets/</h3>
+<table>
+  <tr><th>File</th><th>What it is</th></tr>
+  <tr><td><code>doggo_v2.usd</code></td><td>The original robot file, unchanged.</td></tr>
+  <tr><td><code>doggo_v2_feet.usd</code></td><td>Same, with foot and shin collision shapes cut from the real leg mesh. <strong>This is the one training uses.</strong></td></tr>
+  <tr><td><code>prepare_usd.py</code></td><td>Makes <code>doggo_v2_feet.usd</code> from the original.</td></tr>
+  <tr><td><code>doggo.urdf</code>, <code>doggo_v2.urdf</code>, <code>meshes/</code></td><td>Robot description and 3D meshes, kept as a backup. Not used at run time.</td></tr>
+</table>
+
+<h3>Elsewhere</h3>
+<table>
+  <tr><th>Path</th><th>What</th></tr>
+  <tr><td><code>~/IsaacLab/source/isaaclab_tasks/isaaclab_tasks/manager_based/locomotion/velocity/config/doggo</code></td><td>Symlink to <code>doggo/</code> in this repo.</td></tr>
+  <tr><td><code>policy/</code></td><td>The final checkpoint (<code>model_5199.pt</code>) and the exact settings it was trained with.</td></tr>
+  <tr><td><code>videos/</code></td><td>Run 2 on railway, stairs and slopes.</td></tr>
+</table>
+
+</main>
+</body>
+</html>
