@@ -5,7 +5,18 @@ ground, bumpy slopes up to about 29°, steps up to 14 cm, and walking along or a
 tracks with rails up to 15 cm high. It uses a height scan around the body, which on the real
 robot will come from a lidar or depth camera on the front. So far it has only run in sim.
 
-![Doggo crossing railway tracks](docs/img/run2_railway.png)
+![Doggo walking on all nine terrain types](docs/img/terrains.gif)
+
+*The trained policy on the hardest level of every terrain it was trained on. Full videos:
+[flat](videos/terrains/flat.mp4) ·
+[rough](videos/terrains/rough.mp4) ·
+[waves](videos/terrains/waves.mp4) ·
+[boxes](videos/terrains/boxes.mp4) ·
+[slope up](videos/terrains/slope_up.mp4) ·
+[slope down](videos/terrains/slope_down.mp4) ·
+[stairs up](videos/terrains/stairs_up.mp4) ·
+[stairs down](videos/terrains/stairs_down.mp4) ·
+[railway](videos/terrains/railway.mp4)*
 
 ## What's in here
 
@@ -21,7 +32,9 @@ policy/            trained policy
   model_5199.pt      final checkpoint (rsl-rl)
   params/            env.yaml and agent.yaml it was trained with
 docs/              doggo_setup.html: the full write-up of what was done and why
-videos/            the policy on railway, stairs and slopes
+videos/
+  terrains/          one clip per terrain, hardest level, walking straight
+  doggo_run2_*.mp4   full command sequence (walk, turn, sideways, back up, stop)
 ```
 
 ## Setup
@@ -86,6 +99,8 @@ It trots, with each foot down about half the time, and walks with its feet 21-24
 Known weak spots:
 - It slows to about 0.45 m/s crossing rails when asked for 0.6.
 - Told to stop on the tracks, it keeps shuffling instead of settling.
+- Walking along the end of a track (over the sleeper ends rather than across the rails), an
+  upper leg can catch a rail. It happened once in the railway video above (around 12 s).
 - The motor numbers (25 Nm, stiffness 30) are placeholders until we have the real motor specs.
 - The body frame in the CAD is about 10 cm off-centre sideways. The height scan and mirroring
   account for it, but anything new that uses the body position needs to as well.

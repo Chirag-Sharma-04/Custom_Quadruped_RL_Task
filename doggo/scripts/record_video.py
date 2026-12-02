@@ -74,6 +74,7 @@ def main():
     cfg.episode_length_s = sum(s[0] for s in script) + 5.0
     cfg.commands.base_velocity.resampling_time_range = (1e6, 1e6)  # we set the command ourselves
     cfg.commands.base_velocity.debug_vis = False
+    cfg.scene.terrain.debug_vis = False  # hide the arrows marking where each tile starts
     cfg.terminations.terrain_out_of_bounds = None
     cfg.viewer.eye = (0.35, -0.9, 0.0) if args.closeup else (1.8, -1.8, 0.9)  # side view of the feet / behind-left
     cfg.viewer.lookat = (0.35, 0.1, -0.38) if args.closeup else (0.0, 0.1, 0.2)
