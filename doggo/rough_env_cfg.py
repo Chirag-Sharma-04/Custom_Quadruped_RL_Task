@@ -137,6 +137,18 @@ class DoggoRoughRewardsCfg(DoggoRewardsCfg):
         weight=-1.0,
         params={"sensor_cfg": SceneEntityCfg("contact_forces", body_names=[".*_lleg", ".*_hip"]), "threshold": 1.0},
     )
+    # Stand tall: body ~44 cm above the ground under it (the default pose gives 45 cm, walking
+    # ~43 cm). Mild while walking, 5x when told to stand, where it used to squat to 22 cm.
+    base_height = RewardTermCfg(
+        func=doggo_mdp.base_height_penalty,
+        weight=-20.0,
+        params={
+            "asset_cfg": SceneEntityCfg("robot"),
+            "target_height": 0.44,
+            "stand_still_scale": 5.0,
+            "velocity_threshold": 0.5,
+        },
+    )
 
     def __post_init__(self):
         # Spot's foot-lift reward measures height above z = 0, which means nothing on a 1 m

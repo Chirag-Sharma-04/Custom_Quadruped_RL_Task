@@ -8,7 +8,7 @@ import torch
 
 from isaaclab.assets import Articulation
 from isaaclab.managers import SceneEntityCfg
-from isaaclab.utils.math import quat_apply_inverse
+from isaaclab.utils.math import quat_apply, quat_apply_inverse
 
 if TYPE_CHECKING:
     from isaaclab.envs import ManagerBasedRLEnv
@@ -79,6 +79,43 @@ def ground_height_under(env: ManagerBasedRLEnv, points: torch.Tensor, sensor_nam
     dist = torch.sum((points[:, :, None, :2] - hits[:, None, :, :2]) ** 2, dim=-1)  # (envs, n, rays)
     closest = torch.argmin(dist, dim=-1)
     return torch.gather(hits[..., 2], 1, closest)
+
+
+def base_height_penalty(
+    env: ManagerBasedRLEnv,
+    asset_cfg: SceneEntityCfg,
+    target_height: float,
+    stand_still_scale: float,
+    velocity_threshold: float,
+    sensor_name: str = "height_scanner",
+    body_centre: tuple[float, float] = (-0.04, 0.099),
+    radius: float = 0.25,
+) -> torch.Tensor:
+    """Squared error between the body height above the ground and `target_height`.
+
+    Without this, the policy learned to squat to ~22 cm whenever it was told to stand still
+    (half its normal height): squatting is steadier, and nothing asked it to stand tall.
+    Walking height was fine (~43 cm), so the penalty is mild while moving and
+    `stand_still_scale` times stronger when told to stand.
+
+    "Ground" is the average of the height-scan hits within `radius` of the body's real centre
+    (the body frame sits off-centre, see body_centre), so a single rail under the body barely
+    moves it.
+    """
+    robot: Articulation = env.scene[asset_cfg.name]
+    centre_b = torch.tensor([body_centre[0], body_centre[1], 0.0], device=env.device).expand(env.num_envs, 3)
+    centre_w = robot.data.root_pos_w + quat_apply(robot.data.root_quat_w, centre_b)
+    hits = env.scene.sensors[sensor_name].data.ray_hits_w  # (envs, rays, 3)
+    ok = torch.isfinite(hits).all(dim=-1)
+    near = ok & (torch.sum((hits[..., :2] - centre_w[:, None, :2]) ** 2, dim=-1) < radius**2)
+    hit_z = torch.where(near, hits[..., 2], torch.zeros_like(hits[..., 2]))
+    ground = hit_z.sum(dim=1) / near.sum(dim=1).clamp(min=1)
+    error = torch.square(robot.data.root_pos_w[:, 2] - ground - target_height)
+
+    command = torch.linalg.norm(env.command_manager.get_command("base_velocity"), dim=1)
+    speed = torch.linalg.norm(robot.data.root_lin_vel_b[:, :2], dim=1)
+    moving = (command > 0.0) | (speed > velocity_threshold)
+    return torch.where(moving, error, stand_still_scale * error)
 
 
 def foot_clearance_terrain_reward(

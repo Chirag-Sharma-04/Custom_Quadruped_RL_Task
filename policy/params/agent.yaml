@@ -1,7 +1,7 @@
 seed: 42
 device: cuda:0
 num_steps_per_env: 24
-max_iterations: 3000
+max_iterations: 800
 empirical_normalization: {}
 obs_groups:
   policy:
@@ -17,8 +17,8 @@ logger: tensorboard
 neptune_project: isaaclab
 wandb_project: isaaclab
 resume: true
-load_run: 2026-11-30_13-00-35
-load_checkpoint: model_2200.pt
+load_run: 2026-11-30_14-08-52
+load_checkpoint: model_5199.pt
 class_name: OnPolicyRunner
 actor:
   class_name: MLPModel

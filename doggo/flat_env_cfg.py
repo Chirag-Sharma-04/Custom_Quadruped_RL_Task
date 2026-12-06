@@ -273,12 +273,14 @@ class DoggoRewardsCfg:
     )
     # Keep joints near the standing pose. Split per joint type so each gets its own weight:
     # sideways hip (hx) strongest, to keep the legs apart (also part of the criss-cross fix).
+    # All three are 5x stronger when told to stand still. With only the fore/aft hip scaled
+    # (until Dec 2026) the policy stood with its knees bent ~50 deg extra, squatting at 22 cm.
     joint_pos_hx = RewardTermCfg(
         func=doggo_mdp.joint_position_penalty,
         weight=-2.0,
         params={
             "asset_cfg": SceneEntityCfg("robot", joint_names=".*_hx"),
-            "stand_still_scale": 1.0,
+            "stand_still_scale": 5.0,
             "velocity_threshold": 0.5,
         },
     )
@@ -287,11 +289,11 @@ class DoggoRewardsCfg:
         weight=-1.0,
         params={
             "asset_cfg": SceneEntityCfg("robot", joint_names=".*_kn"),
-            "stand_still_scale": 1.0,
+            "stand_still_scale": 5.0,
             "velocity_threshold": 0.5,
         },
     )
-    joint_pos = RewardTermCfg(  # forward/back hip; 5x stronger when told to stand still
+    joint_pos = RewardTermCfg(  # forward/back hip
         func=doggo_mdp.joint_position_penalty,
         weight=-0.7,
         params={

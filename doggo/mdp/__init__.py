@@ -16,6 +16,7 @@ from ..isaaclab_copy.velocity_terminations import *  # noqa: F401, F403
 
 from .observations import feet_contact_obs  # noqa: F401
 from .rewards import (  # noqa: F401
+    base_height_penalty,
     feet_lateral_distance_penalty,
     feet_stumble_penalty,
     foot_clearance_terrain_reward,

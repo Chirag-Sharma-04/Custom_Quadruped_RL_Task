@@ -488,6 +488,31 @@ the ground about half the time while moving, i.e. a trot.</p>
 <p class="warn">Weak spots seen: it slows to about 0.45 m/s while crossing rails when asked for 0.6,
 and when told to stop while standing on the tracks it keeps shifting its feet instead of settling.</p>
 
+<h3>Run 3: standing up straight (resumed from 5199, finished at 5998)</h3>
+<p>Told to stand still, the run 2 policy squatted: body at 0.22 m instead of 0.45 m, knees bent
+about 0.85 rad past the standing pose, nose up 6°, and more torque than just standing in the
+default pose. Nothing in the rewards asked for height, and a low crouch is steadier. Two changes:</p>
+<ul>
+  <li>a new <code>base_height</code> penalty (<code>mdp/rewards.py</code>, weight -20): squared error
+  between the body height above the ground and 0.44 m. The ground is the average of the height-scan
+  hits within 25 cm of the body's real centre, so it works on slopes and a single rail barely moves
+  it. Mild while walking, 5x stronger when told to stand.</li>
+  <li>the knee and sideways-hip "stay near the standing pose" penalties get the same 5x boost when
+  standing that the forward hip already had.</li>
+</ul>
+<p>Resumed from <code>model_5199.pt</code> for 800 iterations (run folder
+<code>2026-12-06_14-39-28</code>). The height penalty fell from -1.0 to about -0.03 within 80
+iterations, terrain level came back to about 6.0 and falls stayed at about 5%.</p>
+<table>
+  <tr><th>Standing still, flat, 64 robots</th><th>Body height</th><th>Pitch</th><th>Mean torque</th></tr>
+  <tr><td>run 2 (<code>model_5199.pt</code>)</td><td>0.222 m</td><td>+6.4°</td><td>2.8 Nm</td></tr>
+  <tr><td>run 3 (<code>model_5998.pt</code>)</td><td>0.455 m</td><td>+1.1°</td><td>1.8 Nm</td></tr>
+  <tr><td>default pose, no policy</td><td>0.450 m</td><td>+0.4°</td><td>1.6 Nm</td></tr>
+</table>
+<p>Walking is unchanged: same evaluation as run 2, 100% on the two hardest bands of every terrain.
+Across all bands, one fall in 32 on a middle railway band. Video:
+<code>videos/standing_before_after.mp4</code>.</p>
+
 <h3>Step 4: score it per terrain</h3>
 <pre><code>./isaaclab.sh -p $DOGGO/doggo/scripts/evaluate.py \
     --checkpoint ~/IsaacLab/logs/rsl_rl/doggo_rough/&lt;run&gt;/model_15000.pt \
@@ -504,8 +529,10 @@ spot, instead of guessing from a single average.</p>
 <h3>Watching it</h3>
 <pre><code>./isaaclab.sh -p scripts/reinforcement_learning/rsl_rl/play.py \
     --task Isaac-Velocity-Rough-Doggo-Play-v0 --num_envs 50 --checkpoint &lt;path&gt;</code></pre>
-<p>This also writes <code>exported/policy.pt</code> and <code>policy.onnx</code> next to the checkpoint,
-which is what you would load on the real robot.</p>
+<p>This is also meant to write <code>exported/policy.pt</code> and <code>policy.onnx</code> next to the
+checkpoint, which is what you would load on the real robot. With rsl-rl-lib 5.0.1 that export fails
+(<code>'_TorchMLPModel' object has no attribute 'save'</code>) and stops the script, so for now wrap
+the two <code>export_policy_to_*</code> calls in play.py in a try/except. Exporting still needs fixing.</p>
 
 <!-- ============================================================= -->
 <h2 id="checks">9. What we checked</h2>
@@ -589,7 +616,7 @@ which is what you would load on the real robot.</p>
 <table>
   <tr><th>Path</th><th>What</th></tr>
   <tr><td><code>~/IsaacLab/source/isaaclab_tasks/isaaclab_tasks/manager_based/locomotion/velocity/config/doggo</code></td><td>Symlink to <code>doggo/</code> in this repo.</td></tr>
-  <tr><td><code>policy/</code></td><td>The final checkpoint (<code>model_5199.pt</code>) and the exact settings it was trained with.</td></tr>
+  <tr><td><code>policy/</code></td><td>The current checkpoint (<code>model_5998.pt</code>, <code>params/</code>) and the previous one (<code>model_5199.pt</code>, <code>params_5199/</code>), each with the exact settings it was trained with.</td></tr>
   <tr><td><code>videos/</code></td><td>Run 2 on railway, stairs and slopes.</td></tr>
 </table>
 
