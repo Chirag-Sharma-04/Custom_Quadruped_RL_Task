@@ -7,6 +7,10 @@ can also walk crouched, anywhere from 0.25 m to its normal 0.44 m body height, f
 under things. It uses a height scan around the body, which on the real robot will come from a
 lidar or depth camera on the front. So far it has only run in sim.
 
+New to reinforcement learning? [project explanation.pdf](docs/project%20explanation.pdf) walks
+through the whole project from zero: RL and PPO, every reward and why it's there, how to read the
+training log, and how to redo it all for a new robot.
+
 ![Doggo walking on all nine terrain types](docs/img/terrains.gif)
 
 *walking_standing_5998 on the hardest level of every terrain it was trained on
@@ -40,6 +44,7 @@ policy/            trained policies (rsl-rl), named after what each one can do
                                     (renamed from rsl-rl's model_<iteration>.pt; the params
                                     files still use the old names)
 docs/              doggo_setup.html: the full write-up of what was done and why
+                   project explanation.pdf: beginner's guide to the whole project
 videos/
   terrains/          one clip per terrain, hardest level, walking straight
   doggo_run2_*.mp4   full command sequence (walk, turn, sideways, back up, stop)
