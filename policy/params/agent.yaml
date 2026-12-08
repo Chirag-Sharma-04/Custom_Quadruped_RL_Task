@@ -17,8 +17,8 @@ logger: tensorboard
 neptune_project: isaaclab
 wandb_project: isaaclab
 resume: true
-load_run: 2026-11-30_14-08-52
-load_checkpoint: model_5199.pt
+load_run: 2026-12-07_14-13-50
+load_checkpoint: model_7499.pt
 class_name: OnPolicyRunner
 actor:
   class_name: MLPModel

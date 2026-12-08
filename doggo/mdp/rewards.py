@@ -48,18 +48,62 @@ def feet_lateral_distance_penalty(
     return penalty
 
 
+# Crouch poses, as joint offsets from the standing pose, for a few body heights. Worked out from
+# the URDF leg kinematics: each foot stays at the same spot under the body while it lowers.
+# Between the listed heights the offsets are interpolated linearly (the real curve is close to
+# linear, within 0.03 rad). Keys are regexes on joint names; joints not listed don't move.
+CROUCH_POSES = {
+    0.44: {},
+    0.35: {"f[lr]_hy": 0.224, "h[lr]_hy": 0.267, "f[lr]_kn": -0.403, "h[lr]_kn": -0.391},
+    0.25: {"f[lr]_hy": 0.434, "h[lr]_hy": 0.547, "f[lr]_kn": -0.753, "h[lr]_kn": -0.724},
+}
+_crouch_tables = {}
+
+
+def crouch_offset(robot: Articulation, height: torch.Tensor) -> torch.Tensor:
+    """Joint offsets from the standing pose for a body height (envs,), as (envs, joints).
+    Heights outside the table are clamped to its ends."""
+    import re
+
+    key = id(robot)
+    if key not in _crouch_tables:
+        heights = sorted(CROUCH_POSES)
+        table = torch.zeros(len(heights), len(robot.joint_names), device=height.device)
+        for i, h in enumerate(heights):
+            for pattern, value in CROUCH_POSES[h].items():
+                for j, name in enumerate(robot.joint_names):
+                    if re.fullmatch(pattern, name):
+                        table[i, j] = value
+        _crouch_tables[key] = (torch.tensor(heights, device=height.device), table)
+    hs, table = _crouch_tables[key]
+    h = height.clamp(hs[0], hs[-1])
+    i = torch.searchsorted(hs, h, right=True).clamp(1, len(hs) - 1)
+    w = ((h - hs[i - 1]) / (hs[i] - hs[i - 1])).unsqueeze(1)
+    return table[i - 1] * (1 - w) + table[i] * w
+
+
 def joint_position_penalty(
-    env: ManagerBasedRLEnv, asset_cfg: SceneEntityCfg, stand_still_scale: float, velocity_threshold: float
+    env: ManagerBasedRLEnv,
+    asset_cfg: SceneEntityCfg,
+    stand_still_scale: float,
+    velocity_threshold: float,
+    height_command: str | None = None,
 ) -> torch.Tensor:
     """How far the chosen joints are from the standing pose. Stronger when told to stand still.
 
     Same as Spot's version except that it only looks at the joints in `asset_cfg`. Spot's
     ignores that and always uses all 12 joints, so in the old setup the "hip only" and
     "knee only" penalties were really three copies of the same whole-body penalty.
+
+    height_command: name of a body height command. If given, the target is the crouch pose
+    for the commanded height (see CROUCH_POSES) instead of the standing pose.
     """
     robot: Articulation = env.scene[asset_cfg.name]
     ids = asset_cfg.joint_ids
-    error = torch.linalg.norm(robot.data.joint_pos[:, ids] - robot.data.default_joint_pos[:, ids], dim=1)
+    target = robot.data.default_joint_pos
+    if height_command is not None:
+        target = target + crouch_offset(robot, env.command_manager.get_command(height_command)[:, 0])
+    error = torch.linalg.norm(robot.data.joint_pos[:, ids] - target[:, ids], dim=1)
     command = torch.linalg.norm(env.command_manager.get_command("base_velocity"), dim=1)
     speed = torch.linalg.norm(robot.data.root_lin_vel_b[:, :2], dim=1)
     moving = (command > 0.0) | (speed > velocity_threshold)
@@ -81,28 +125,19 @@ def ground_height_under(env: ManagerBasedRLEnv, points: torch.Tensor, sensor_nam
     return torch.gather(hits[..., 2], 1, closest)
 
 
-def base_height_penalty(
+def body_height_above_ground(
     env: ManagerBasedRLEnv,
-    asset_cfg: SceneEntityCfg,
-    target_height: float,
-    stand_still_scale: float,
-    velocity_threshold: float,
+    robot: Articulation,
     sensor_name: str = "height_scanner",
     body_centre: tuple[float, float] = (-0.04, 0.099),
     radius: float = 0.25,
 ) -> torch.Tensor:
-    """Squared error between the body height above the ground and `target_height`.
-
-    Without this, the policy learned to squat to ~22 cm whenever it was told to stand still
-    (half its normal height): squatting is steadier, and nothing asked it to stand tall.
-    Walking height was fine (~43 cm), so the penalty is mild while moving and
-    `stand_still_scale` times stronger when told to stand.
+    """Body height above the ground under it, (envs,).
 
     "Ground" is the average of the height-scan hits within `radius` of the body's real centre
     (the body frame sits off-centre, see body_centre), so a single rail under the body barely
     moves it.
     """
-    robot: Articulation = env.scene[asset_cfg.name]
     centre_b = torch.tensor([body_centre[0], body_centre[1], 0.0], device=env.device).expand(env.num_envs, 3)
     centre_w = robot.data.root_pos_w + quat_apply(robot.data.root_quat_w, centre_b)
     hits = env.scene.sensors[sensor_name].data.ray_hits_w  # (envs, rays, 3)
@@ -110,12 +145,52 @@ def base_height_penalty(
     near = ok & (torch.sum((hits[..., :2] - centre_w[:, None, :2]) ** 2, dim=-1) < radius**2)
     hit_z = torch.where(near, hits[..., 2], torch.zeros_like(hits[..., 2]))
     ground = hit_z.sum(dim=1) / near.sum(dim=1).clamp(min=1)
-    error = torch.square(robot.data.root_pos_w[:, 2] - ground - target_height)
+    return robot.data.root_pos_w[:, 2] - ground
+
+
+def base_height_penalty(
+    env: ManagerBasedRLEnv,
+    asset_cfg: SceneEntityCfg,
+    target_height: float,
+    stand_still_scale: float,
+    velocity_threshold: float,
+    sensor_name: str = "height_scanner",
+    height_command: str | None = None,
+) -> torch.Tensor:
+    """Squared error between the body height above the ground and the target height.
+
+    Without this, the policy learned to squat to ~22 cm whenever it was told to stand still
+    (half its normal height): squatting is steadier, and nothing asked it to stand tall.
+    `stand_still_scale` makes it stronger when told to stand.
+
+    height_command: name of a body height command. If given, its value is the target and
+    `target_height` is ignored.
+    """
+    robot: Articulation = env.scene[asset_cfg.name]
+    target = target_height
+    if height_command is not None:
+        target = env.command_manager.get_command(height_command)[:, 0]
+    error = torch.square(body_height_above_ground(env, robot, sensor_name) - target)
 
     command = torch.linalg.norm(env.command_manager.get_command("base_velocity"), dim=1)
     speed = torch.linalg.norm(robot.data.root_lin_vel_b[:, :2], dim=1)
     moving = (command > 0.0) | (speed > velocity_threshold)
     return torch.where(moving, error, stand_still_scale * error)
+
+
+def base_height_tracking_reward(
+    env: ManagerBasedRLEnv,
+    asset_cfg: SceneEntityCfg,
+    height_command: str,
+    std: float,
+    sensor_name: str = "height_scanner",
+) -> torch.Tensor:
+    """exp(-(error / std)^2) for the body height above the ground vs the commanded height:
+    1 on target, 0.37 at `std` off. Pairs with base_height_penalty, which handles big errors."""
+    robot: Articulation = env.scene[asset_cfg.name]
+    target = env.command_manager.get_command(height_command)[:, 0]
+    error = body_height_above_ground(env, robot, sensor_name) - target
+    return torch.exp(-torch.square(error / std))
 
 
 def foot_clearance_terrain_reward(

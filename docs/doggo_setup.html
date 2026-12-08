@@ -464,7 +464,7 @@ centre. After the fix: 0 of 3072.</p>
 
 <h3>Run 2 results (resumed from iteration 2200 with all fixes, finished at 5200)</h3>
 <p>Run folder <code>~/IsaacLab/logs/rsl_rl/doggo_rough/2026-11-30_14-08-52/</code>, final checkpoint
-<code>model_5199.pt</code>. Terrain level climbed from 3.7 to 6.2 by iteration 2500, then held at
+<code>walking_5199.pt</code>. Terrain level climbed from 3.7 to 6.2 by iteration 2500, then held at
 about 5.85 (robots that clear the hardest row are sent back to a random row, so a policy that has
 mastered everything still averages mid-range). Falls during training: about 5%.</p>
 <p>Evaluation, walking 0.8 m/s for 5 s (about 4 m, so each robot stays on its own tile), 32 robots
@@ -500,18 +500,48 @@ default pose. Nothing in the rewards asked for height, and a low crouch is stead
   <li>the knee and sideways-hip "stay near the standing pose" penalties get the same 5x boost when
   standing that the forward hip already had.</li>
 </ul>
-<p>Resumed from <code>model_5199.pt</code> for 800 iterations (run folder
+<p>Resumed from <code>walking_5199.pt</code> for 800 iterations (run folder
 <code>2026-12-06_14-39-28</code>). The height penalty fell from -1.0 to about -0.03 within 80
 iterations, terrain level came back to about 6.0 and falls stayed at about 5%.</p>
 <table>
   <tr><th>Standing still, flat, 64 robots</th><th>Body height</th><th>Pitch</th><th>Mean torque</th></tr>
-  <tr><td>run 2 (<code>model_5199.pt</code>)</td><td>0.222 m</td><td>+6.4°</td><td>2.8 Nm</td></tr>
-  <tr><td>run 3 (<code>model_5998.pt</code>)</td><td>0.455 m</td><td>+1.1°</td><td>1.8 Nm</td></tr>
+  <tr><td>run 2 (<code>walking_5199.pt</code>)</td><td>0.222 m</td><td>+6.4°</td><td>2.8 Nm</td></tr>
+  <tr><td>run 3 (<code>walking_standing_5998.pt</code>)</td><td>0.455 m</td><td>+1.1°</td><td>1.8 Nm</td></tr>
   <tr><td>default pose, no policy</td><td>0.450 m</td><td>+0.4°</td><td>1.6 Nm</td></tr>
 </table>
 <p>Walking is unchanged: same evaluation as run 2, 100% on the two hardest bands of every terrain.
 Across all bands, one fall in 32 on a middle railway band. Video:
 <code>videos/standing_before_after.mp4</code>.</p>
+
+<h3>Runs 4 and 5: crouching on command (5998 to 8298)</h3>
+<p>A fourth command, body height from 0.25 to 0.44 m (<code>mdp/commands.py</code>), so the robot can
+get under things later. 30% of robots always get 0.44 m, the rest a random height, redrawn every
+5 to 10 s. The policy sees it as one extra input, <code>(height - 0.44) / 0.19</code>.</p>
+<ul>
+  <li>The "stay near the standing pose" terms aim for a crouch pose that matches the command
+  (<code>CROUCH_POSES</code> in <code>mdp/rewards.py</code>), worked out from the URDF leg kinematics so
+  each foot stays where it was while the body lowers. Otherwise they would fight every crouch.</li>
+  <li><code>base_height</code> tracks the commanded height (weight -100), and from run 5 a reward
+  <code>base_height_tracking</code> (+3, exp of the error over 5 cm) pulls it the last few cm.</li>
+  <li>The network grew from 235 to 236 inputs. <code>scripts/grow_inputs.py</code> adds a zero column
+  to the first layer and the optimizer state, so the grown network acts exactly like 5998 at the start
+  and training could resume instead of starting over.</li>
+</ul>
+<p class="warn">Run 4 found a loophole. Spot's gait, air-time and standing-pose terms count a robot as
+moving if it's told to move <em>or</em> goes faster than 0.5 m/s. Told to stand, the policy learned to
+trot at about 0.65 m/s: that collected the trot reward and escaped the 5x standing penalties (+18.9/s
+against +14.5/s for standing still). model_6400 still stood still; model_6800 already trotted. Run 5
+counts only "told to move" (speed threshold set out of reach in <code>rough_env_cfg.py</code>), after
+which standing still wins by 12 to 13 per second.</p>
+<table>
+  <tr><th>walking_standing_height_8298, flat ground</th><th>told 0.25 m</th><th>0.30 m</th><th>0.35 m</th><th>0.44 m</th></tr>
+  <tr><td>standing (all feet down, not moving)</td><td>0.264 m</td><td>0.307 m</td><td>0.356 m</td><td>0.441 m</td></tr>
+  <tr><td>walking 0.6 m/s</td><td>0.258 m</td><td>0.298 m</td><td>0.343 m</td><td>0.434 m</td></tr>
+</table>
+<p>Per-terrain evaluation: 100% everywhere at 0.44 m; 99% at 0.30 m (railway level 3: 69%); 96% at
+0.25 m (hardest railway 62%, hardest boxes 81 to 84%). Deep crouches on tall rails and boxes are the
+weak spot: there's little room between a 25 to 30 cm body and a 15 cm rail on sleepers. Video:
+<code>videos/crouch_demo.mp4</code>.</p>
 
 <h3>Step 4: score it per terrain</h3>
 <pre><code>./isaaclab.sh -p $DOGGO/doggo/scripts/evaluate.py \
@@ -616,7 +646,7 @@ the two <code>export_policy_to_*</code> calls in play.py in a try/except. Export
 <table>
   <tr><th>Path</th><th>What</th></tr>
   <tr><td><code>~/IsaacLab/source/isaaclab_tasks/isaaclab_tasks/manager_based/locomotion/velocity/config/doggo</code></td><td>Symlink to <code>doggo/</code> in this repo.</td></tr>
-  <tr><td><code>policy/</code></td><td>The current checkpoint (<code>model_5998.pt</code>, <code>params/</code>) and the previous one (<code>model_5199.pt</code>, <code>params_5199/</code>), each with the exact settings it was trained with.</td></tr>
+  <tr><td><code>policy/</code></td><td>The current checkpoint (<code>walking_standing_height_8298.pt</code>, <code>params/</code>, with the height command) and two earlier ones without it (<code>walking_standing_5998.pt</code> + <code>params_5998/</code>, <code>walking_5199.pt</code> + <code>params_5199/</code>; these run with the code from commit 502f5a0).</td></tr>
   <tr><td><code>videos/</code></td><td>Run 2 on railway, stairs and slopes.</td></tr>
 </table>
 

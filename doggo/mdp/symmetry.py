@@ -13,6 +13,7 @@ How each kind of observation changes when the world is mirrored (y -> -y):
     velocity, gravity direction   sideways part flips sign
     turning speed                 roll and yaw flip sign, pitch doesn't
     command (fwd, side, turn)     side and turn flip sign
+    height command                unchanged
     joints                        left and right legs swap; sideways hip (hx) flips sign
     height scan                   the grid flips left to right
     foot contacts                 left and right feet swap
@@ -25,6 +26,7 @@ SIGNS = {
     "base_ang_vel": (-1, 1, -1),
     "projected_gravity": (1, -1, 1),
     "velocity_commands": (1, -1, -1),
+    "height_command": (1,),  # a height is the same in the mirror
 }
 JOINT_TERMS = ("joint_pos", "joint_vel", "actions")
 SWAP = {"fl_": "fr_", "fr_": "fl_", "hl_": "hr_", "hr_": "hl_"}

@@ -14,9 +14,13 @@ from ..isaaclab_copy.velocity_curriculums import *  # noqa: F401, F403
 from ..isaaclab_copy.velocity_rewards import *  # noqa: F401, F403
 from ..isaaclab_copy.velocity_terminations import *  # noqa: F401, F403
 
-from .observations import feet_contact_obs  # noqa: F401
+from .commands import BodyHeightCommand, BodyHeightCommandCfg  # noqa: F401
+from .observations import feet_contact_obs, height_command_obs  # noqa: F401
 from .rewards import (  # noqa: F401
     base_height_penalty,
+    base_height_tracking_reward,
+    body_height_above_ground,
+    crouch_offset,
     feet_lateral_distance_penalty,
     feet_stumble_penalty,
     foot_clearance_terrain_reward,
