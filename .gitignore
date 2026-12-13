@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 out/
 logs/
+
+# MuJoCo viewer: generated at first run
+mujoco/generated/
+mujoco/.cache/
+mujoco/screenshot_*.png

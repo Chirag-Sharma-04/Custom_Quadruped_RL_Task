@@ -43,6 +43,7 @@ policy/            trained policies (rsl-rl), named after what each one can do
   walking_5199.pt                   walks; squats when told to stand (+ params_5199/)
                                     (renamed from rsl-rl's model_<iteration>.pt; the params
                                     files still use the old names)
+mujoco/            MuJoCo viewer: the trained policies on the training terrain, keyboard-driven (see mujoco/README.md)
 docs/              doggo_setup.html: the full write-up of what was done and why
                    project explanation.pdf: beginner's guide to the whole project
 videos/
