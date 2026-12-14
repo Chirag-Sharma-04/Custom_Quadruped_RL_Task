@@ -4,12 +4,15 @@
     python play.py --tile stairs_up # start on a tile
     python play.py --shot out.png --tile railway --seconds 6   # offscreen render
 
+Doggo starts lying down. T stands it up / lies it down; any move key while lying makes it stand
+up first and then go. It only lies down where the ground under it is fairly flat.
+
 Keys (hold to move, release to stand):
+    T             stand up / lie down
     W / Up        forward           S / Down     backward
     A / Left      turn left         D / Right    turn right
     Q / E         strafe left / right
     Shift         faster            Space        stop and stand
-    Z / X         body lower / higher (0.25-0.44 m; needs a height-command policy)
     Z / X         body lower / higher (0.25-0.44 m, height-command policies only)
     1-9           jump to a terrain tile (see the HUD list)       Tab   next tile
     R             reset at the current tile start
@@ -124,13 +127,13 @@ def hud_text(sim, tiles, teleop_cmd, paused, camera, show_help):
     lin, ang = sim.body_velocity()
     pos = sim.data.xpos[sim.body]
     top = (f"terrain: {tile_at(pos[0], pos[1], tiles)}\n"
-           f"mode: {'PAUSED' if paused else sim.mode.lower()}   camera: {camera.MODES[camera.mode]}\n"
+           f"mode: {'PAUSED' if paused else sim.status()}   camera: {camera.MODES[camera.mode]}\n"
            f"command  vx {teleop_cmd[0]:+.2f}  vy {teleop_cmd[1]:+.2f}  wz {teleop_cmd[2]:+.2f}\n"
            f"measured vx {lin[0]:+.2f}  vy {lin[1]:+.2f}  wz {ang[2]:+.2f}\n"
            f"body height {sim.body_height():.2f} m" + (f" (cmd {sim.height_cmd:.2f})" if sim.has_height else "") + f"   tilt {math.degrees(math.acos(max(-1, min(1, sim.upright())))):.0f} deg")
     if sim.fallen():
         top += "\n\nFALLEN - press R to reset"
-    left = ("W/S forward back   A/D turn   Q/E strafe\nShift fast   Space stop   Z/X body lower-higher   release = stand\n"
+    left = ("T stand up / lie down   W/S forward back   A/D turn   Q/E strafe\nShift fast   Space stop   Z/X body lower-higher   release = stand\n"
             "R reset   Tab next tile   C camera   V scan   P pause   F shot   H hide help\n"
             + "  ".join(f"{i + 1}:{t[0]}" for i, t in enumerate(tiles))) if show_help else ""
     return top, left
@@ -158,7 +161,7 @@ def add_scan_markers(scn, sim):
 
 def make_sim(args):
     path, tiles = build_scene.build(friction=args.friction, difficulty=args.difficulty, seed=args.seed)
-    sim = DoggoSim(path, policy=args.policy, delay=args.delay)
+    sim = DoggoSim(path, policy=args.policy, delay=args.delay, noise=args.noise, start=args.start)
     sim.last_scan = np.zeros(187)
     scan_fn = sim.height_scan
 
@@ -241,6 +244,8 @@ def run_interactive(args, sim, tiles, index):
             return
         if key == glfw.KEY_ESCAPE:
             glfw.set_window_should_close(win, True)
+        elif key == glfw.KEY_T:
+            sim.toggle_posture()
         elif key == glfw.KEY_R:
             reset()
         elif key == glfw.KEY_TAB:
@@ -342,6 +347,8 @@ def main():
     p.add_argument("--policy", type=Path, default=DEFAULT_POLICY, help="rsl-rl checkpoint (.pt); 235- or 236-input")
     p.add_argument("--delay", type=int, default=2, help="motor command delay in 2 ms physics steps (0-4)")
     p.add_argument("--seed", type=int, default=0, help="terrain randomness")
+    p.add_argument("--start", choices=("lying", "standing"), default="lying", help="start lying down (stands up when asked) or standing")
+    p.add_argument("--noise", type=float, default=1.0, help="sensor noise as in training (1); 0 = none (it may then stay planted when told to walk)")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--distance", type=float, default=2.6, help="camera distance")

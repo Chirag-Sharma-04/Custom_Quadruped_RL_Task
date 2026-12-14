@@ -14,12 +14,13 @@ p.add_argument("--tiles", nargs="*")
 p.add_argument("--difficulty", type=float, default=1.0)
 p.add_argument("--policy", default=None)
 p.add_argument("--height", type=float, default=0.44)
+p.add_argument("--noise", type=float, default=1.0, help="training sensor noise scale (0 = none)")
 args = p.parse_args()
 from sim import DEFAULT_POLICY
 args.policy = args.policy or DEFAULT_POLICY
 
 path, tiles = build_scene.build(difficulty=args.difficulty)
-sim = DoggoSim(path, policy=args.policy)
+sim = DoggoSim(path, policy=args.policy, noise=args.noise, start="standing")
 print(f"{'tile':12s} {'fell':5s} {'dist m':>7s} {'mean vx':>8s} {'err':>6s} {'min up':>7s} {'max z':>6s}")
 for name, xy, yaw in tiles:
     if args.tiles and name not in args.tiles:

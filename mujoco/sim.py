@@ -21,6 +21,7 @@ import mujoco
 import numpy as np
 
 from load_policy import Actor
+from posture import LIE, RISE_TIME, Posture
 from terrain import GROUP as TERRAIN_GROUP
 
 REPO = Path(__file__).resolve().parent.parent  # the training repo root (policy/ lives here)
@@ -37,13 +38,30 @@ SCAN_X = np.arange(-0.8, 0.8 + 1e-6, 0.1)
 SCAN_Y = np.arange(-0.5, 0.5 + 1e-6, 0.1)
 SLOPE_TILT_COS = float(np.cos(np.radians(12.0)))  # tilted more than this: stand with the policy
 SPAWN_HEIGHT = 0.53  # body frame height above the ground at reset (training value)
+LIE_SPAWN_HEIGHT = 0.12  # lying start: dropped from just above its resting height (0.047 m), then settled
+# Sensor noise the policy was trained with (doggo/rough_env_cfg.py, uniform +-): body velocity 0.1,
+# angular velocity 0.2, gravity 0.05, joint angles 0.02, joint speeds 1.0, height scan 0.05.
+# It matters here: without it the MuJoCo robot stands perfectly level, the policy never picks which
+# pair of feet to lift first, and it can stay planted when told to walk (in Isaac a small CAD lean
+# breaks that tie). With noise=1.0 it starts walking like it does in Isaac.
+# Contact stiffness (MuJoCo solref time constant), kept at MuJoCo's default 0.02 s. Tried stiffer
+# (Dec 2026): it stops the policy freezing on the steepest uphill, but makes it fall instead (hardest
+# boxes, one heading: 6/6 falls at 0.01 s vs 0/6 at 0.02 s; slope_up 3/12 falls at 0.005 s). A freeze
+# is safer than a fall, so the default stays until MuJoCo is calibrated against Isaac properly.
+CONTACT_TIMECONST = 0.02
+LIE_TILT_COS = float(np.cos(np.radians(10.0)))  # lying down needs the body this level...
+LIE_GROUND_SPREAD = 0.06                         # ...and the ground under it within 6 cm
+NOISE = {"lin_vel": 0.1, "ang_vel": 0.2, "gravity": 0.05, "joint_pos": 0.02, "joint_vel": 1.0, "height_scan": 0.05}
 
 
 class DoggoSim:
-    def __init__(self, scene_xml, policy=DEFAULT_POLICY, delay=2, scan_noise=0.0):
+    def __init__(self, scene_xml, policy=DEFAULT_POLICY, delay=2, scan_noise=0.0, noise=1.0, start="lying"):
+        """noise: scale of the training sensor noise (1 = as trained, 0 = none).
+        start: "lying" (on the belly, stands up when asked) or "standing" (straight to the policy)."""
         self.model = mujoco.MjModel.from_xml_path(str(scene_xml))
         self.data = mujoco.MjData(self.model)
         self.model.opt.timestep = DT
+        self.model.geom_solref[:, 0] = CONTACT_TIMECONST
         self.actor = Actor(policy)
         if self.actor.n_obs not in (235, 236):
             raise ValueError(f"expected a 235- or 236-input rough policy, got {self.actor.n_obs}")
@@ -58,12 +76,17 @@ class DoggoSim:
         self.body = m.body("body").id
         self.delay = int(delay)
         self.scan_noise = scan_noise
+        self.noise = float(noise)
+        self.start = start
+        self.posture = Posture(has_height=self.has_height)
         self.rng = np.random.default_rng(0)
         self.terrain_mask = np.zeros(6, dtype=np.uint8)
         self.terrain_mask[TERRAIN_GROUP] = 1
         gx, gy = np.meshgrid(SCAN_X, SCAN_Y)  # shape (11, 17); flatten -> x fastest
         self.grid = np.stack([gx.ravel() + SCAN_ORIGIN[0], gy.ravel() + SCAN_ORIGIN[1]], 1)  # (187, 2)
         self.feet = [m.geom(f"toe_{l}").id for l in ("fl", "fr", "hl", "hr")]
+        # scan points under the body (real centre is (-0.04, +0.099) from the body frame)
+        self.footprint = (np.abs(self.grid[:, 0] + 0.04) <= 0.40) & (np.abs(self.grid[:, 1] - 0.099) <= 0.22)
         self.reset()
 
     # ---------------------------------------------------------------- state
@@ -73,7 +96,7 @@ class DoggoSim:
                              self.terrain_mask, 1, -1, gid)
         return 50.0 - dist if dist >= 0 else 0.0
 
-    def reset(self, xy=(0.0, 0.0), yaw=0.0, ground=None):
+    def reset(self, xy=(0.0, 0.0), yaw=0.0, ground=None, start=None):
         m, d = self.model, self.data
         mujoco.mj_resetData(m, d)
         mujoco.mj_forward(m, d)  # static geoms need their world poses before ray queries
@@ -88,7 +111,49 @@ class DoggoSim:
         self.height_cmd = H_NOMINAL
         self.previous_target = self.default.copy()
         self.transition_start = self.default.copy()
+        self.obs_height = H_NOMINAL
+        if (start or self.start) == "lying" and not self.flat_enough_to_lie(xy, yaw):
+            start = "standing"  # e.g. spawned on a steep slope: lying there would slide
+        if (start or self.start) == "lying":
+            d.qpos[2] = ground + LIE_SPAWN_HEIGHT
+            d.qpos[self.qadr] = LIE
+            self.posture.start_lying()
+            self.targets = deque([LIE.copy()] * (self.delay + 1), maxlen=self.delay + 1)
+            self.last_action = (LIE - self.default) / SCALE
+            self.previous_target = LIE.copy()
+            mujoco.mj_forward(m, d)
+            for _ in range(50):  # 1 s: settle onto the belly, so it starts at rest
+                self._apply(LIE, KD)
+        else:
+            self.posture.start_active()
         mujoco.mj_forward(m, d)
+
+    def flat_enough_to_lie(self, xy=None, yaw=None):
+        """Is the ground under the body flat enough to lie down on? Uses the current pose, or a
+        planned spawn point (xy, yaw). Clean height scan (no noise), body footprint only."""
+        if xy is None:
+            if self.upright() < LIE_TILT_COS:
+                return False
+            centre, yaw = self.data.xpos[self.body][:2], self.yaw()
+        else:
+            centre = np.asarray(xy, dtype=float)
+        c, s = np.cos(yaw), np.sin(yaw)
+        local = self.grid[self.footprint]
+        pts = centre + local @ np.array([[c, s], [-s, c]])
+        z = np.array([self.ground_height(x, y) for x, y in pts])
+        return float(z.max() - z.min()) < LIE_GROUND_SPREAD
+
+    def status(self):
+        """What the robot is doing, for displays: the posture, or the walking mode when active."""
+        if self.posture.state == Posture.ACTIVE and self.posture.time < RISE_TIME:
+            return Posture.RISING  # the policy is still rising to full height
+        if self.posture.state == Posture.ACTIVE:
+            return self.mode.lower() + ("  (too steep/uneven to lie down here)" if self.posture.refused else "")
+        return self.posture.state
+
+    def toggle_posture(self):
+        """Sit/stand key: lie down, or stand up. Returns True if it is now meant to be standing."""
+        return self.posture.toggle()
 
     def yaw(self):
         r = self.data.xmat[self.body].reshape(3, 3)
@@ -129,10 +194,16 @@ class DoggoSim:
         rot = d.xmat[self.body].reshape(3, 3)
         vel = np.zeros(6)  # [angular, linear] at the body's centre of mass, world frame
         mujoco.mj_objectVelocity(self.model, d, mujoco.mjtObj.mjOBJ_BODY, self.body, vel, 0)
-        return np.concatenate((rot.T @ vel[3:], rot.T @ vel[:3], rot.T @ np.array([0.0, 0.0, -1.0]), command,
-                               d.qpos[self.qadr] - self.default, d.qvel[self.vadr], self.last_action,
-                               self.height_scan(),
-                               [(self.height_cmd - H_NOMINAL) / H_SPAN] if self.has_height else [])).astype(np.float32)
+        parts = [rot.T @ vel[3:], rot.T @ vel[:3], rot.T @ np.array([0.0, 0.0, -1.0]),
+                 d.qpos[self.qadr] - self.default, d.qvel[self.vadr], self.height_scan()]
+        if self.noise:
+            for i, key in enumerate(("lin_vel", "ang_vel", "gravity", "joint_pos", "joint_vel", "height_scan")):
+                a = self.noise * NOISE[key]
+                parts[i] = parts[i] + self.rng.uniform(-a, a, parts[i].shape)
+            parts[5] = np.clip(parts[5], -1.0, 1.0)  # Isaac clips the scan after adding noise
+        lin, ang, grav, q, qd, scan = parts
+        return np.concatenate((lin, ang, grav, command, q, qd, self.last_action, scan,
+                               [(self.obs_height - H_NOMINAL) / H_SPAN] if self.has_height else [])).astype(np.float32)
 
     # ---------------------------------------------------------------- control
     def body_velocity(self):
@@ -153,6 +224,21 @@ class DoggoSim:
         """
         dt = DT * DECIMATION
         command = np.asarray(command, dtype=np.float32)
+        # Lying down / standing up (posture.py): either a scripted pose, or the policy with the
+        # command and body height the posture controller allows right now.
+        lin, ang = self.body_velocity()
+        stopping = self.posture.state == Posture.STOPPING
+        decision = self.posture.update(dt, self.data.qpos[self.qadr], command, self.height_cmd, self.upright(),
+                                       float(np.linalg.norm(lin[:2])), float(ang[2]), self.body_height(),
+                                       can_lie=self.flat_enough_to_lie() if stopping else True)
+        if decision.kind == "script":
+            target = decision.target
+            self.mode = "WALK"  # the policy starts fresh when the script hands over
+            self.last_action, self.previous_target = (target - self.default) / SCALE, target.copy()
+            self._apply(target, KD)
+            return
+        command = decision.command
+        self.obs_height = decision.height if decision.height is not None else self.height_cmd
         if self.has_height:
             stand = False  # these policies stand properly on a zero command: no stand controller needed
         if stand and self.mode in ("WALK", "RESUME"):
@@ -193,6 +279,10 @@ class DoggoSim:
                 if blend >= 1.0:
                     self.mode = "WALK"
         self.last_action, self.previous_target = np.asarray(action, dtype=np.float64), target.copy()
+        self._apply(target, damping)
+
+    def _apply(self, target, damping):
+        """Hold the joint target for one policy step (10 physics steps) with the delayed PD motors."""
         d = self.data
         for _ in range(DECIMATION):
             self.targets.append(target)

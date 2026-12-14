@@ -6,7 +6,7 @@ from sim import DoggoSim
 from play import Teleop
 
 path, tiles = build_scene.build()
-sim, tp = DoggoSim(path), Teleop()
+sim, tp = DoggoSim(path, start="standing"), Teleop()
 K = dict(fwd=False, back=False, left=False, right=False, turn_l=False, turn_r=False, fast=False, stop=False)
 T = {n: xy for n, xy, _ in tiles}
 fails = 0

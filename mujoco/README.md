@@ -20,15 +20,44 @@ python play.py --policy ../policy/walking_standing_5998.pt   # a 235-input polic
 python play.py --shot out.png --tile stairs_up --seconds 7 --speed 0.8     # offscreen render
 python test_headless.py                    # walk every tile at 0.8 m/s: falls, speed error
 python test_release.py                     # release keys / stand / resume on every hard tile
+python test_posture.py                     # lie down / stand up on every tile
+python play.py --start standing            # skip lying down at the start
 ```
 
 The first run generates `generated/` (git-ignored): the robot model converted from `../assets/doggo_v2.urdf`
 (the torso is split per OBJ material so its original colours survive) and procedural textures.
 
+## Lying down and standing up
+
+Doggo starts lying on its belly, legs folded, and stays there until asked. **T** stands it up or lies
+it down; any move key while it's lying makes it stand up first and then go. In a shared scene (say,
+with a drone) it just lies there until its controller is used, and it's stable even with the motors off.
+
+The policy never learned to lie down or get up, so `posture.py` scripts only the part between the
+belly and training's 0.25 m crouch, and the policy does the rest (it was trained to stand anywhere
+from 0.25 to 0.44 m):
+
+    stand up:  lying -> tuck feet under (0.6 s) -> push up to the 0.25 m crouch (1.0 s) -> policy rises (0.8 s)
+    lie down:  policy stops -> policy lowers to 0.25 m (1.1 s) -> fold (1.0 s) -> spread legs (0.8 s)
+
+The scripted moves are smooth joint interpolations through the same PD motors as the policy. It
+only lies down where the ground under the body is fairly flat (tilt < 10 deg, ground within 6 cm);
+elsewhere the sit key is refused (shown in the HUD) and a spawn there starts standing. Stand-up to
+walking takes about 3 s; lying down about 3 s. `posture.py` is plain numpy, no MuJoCo or window code.
+
+## Sensor noise
+
+The policy gets the same sensor noise it was trained with (`--noise 1`, the default). Without it the
+MuJoCo robot stands perfectly level and the policy may never pick which feet to lift first, so it stays
+planted when told to walk from standing (in Isaac a small CAD lean breaks that tie). With it, it starts
+walking every time, and freezes on the steepest uphill dropped from 6/6 to about half. Stiffer contacts
+were tried too and rejected: they fix the uphill freezes but cause falls on boxes (see `sim.py`).
+
 ## Keys (hold to move, release = stand; the window needs focus)
 
 | key | action |
 | --- | --- |
+| T | stand up / lie down |
 | W / S | forward / back |
 | A / D | turn |
 | Q / E | strafe |
