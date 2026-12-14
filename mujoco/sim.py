@@ -49,6 +49,8 @@ LIE_SPAWN_HEIGHT = 0.12  # lying start: dropped from just above its resting heig
 # boxes, one heading: 6/6 falls at 0.01 s vs 0/6 at 0.02 s; slope_up 3/12 falls at 0.005 s). A freeze
 # is safer than a fall, so the default stays until MuJoCo is calibrated against Isaac properly.
 CONTACT_TIMECONST = 0.02
+COLLAPSED_HEIGHT = 0.12  # m: meant to be standing but the body is this low -> it's on the ground (e.g. it
+                         # was left unpowered): go back to lying and do the scripted stand-up
 LIE_TILT_COS = float(np.cos(np.radians(10.0)))  # lying down needs the body this level...
 LIE_GROUND_SPREAD = 0.06                         # ...and the ground under it within 6 cm
 NOISE = {"lin_vel": 0.1, "ang_vel": 0.2, "gravity": 0.05, "joint_pos": 0.02, "joint_vel": 1.0, "height_scan": 0.05}
@@ -79,6 +81,7 @@ class DoggoSim:
         self.noise = float(noise)
         self.start = start
         self.posture = Posture(has_height=self.has_height)
+        self.controller_off = False  # set while step_motors_off() is being used
         self.rng = np.random.default_rng(0)
         self.terrain_mask = np.zeros(6, dtype=np.uint8)
         self.terrain_mask[TERRAIN_GROUP] = 1
@@ -145,6 +148,8 @@ class DoggoSim:
 
     def status(self):
         """What the robot is doing, for displays: the posture, or the walking mode when active."""
+        if self.controller_off:
+            return "controller off"
         if self.posture.state == Posture.ACTIVE and self.posture.time < RISE_TIME:
             return Posture.RISING  # the policy is still rising to full height
         if self.posture.state == Posture.ACTIVE:
@@ -224,9 +229,14 @@ class DoggoSim:
         """
         dt = DT * DECIMATION
         command = np.asarray(command, dtype=np.float32)
+        self.controller_off = False
         # Lying down / standing up (posture.py): either a scripted pose, or the policy with the
         # command and body height the posture controller allows right now.
         lin, ang = self.body_velocity()
+        if (self.posture.state == Posture.ACTIVE and self.upright() > 0.5
+                and self.body_height() < COLLAPSED_HEIGHT):
+            self.posture.start_lying()
+            self.posture.want_stand = True
         stopping = self.posture.state == Posture.STOPPING
         decision = self.posture.update(dt, self.data.qpos[self.qadr], command, self.height_cmd, self.upright(),
                                        float(np.linalg.norm(lin[:2])), float(ang[2]), self.body_height(),
@@ -280,6 +290,14 @@ class DoggoSim:
                     self.mode = "WALK"
         self.last_action, self.previous_target = np.asarray(action, dtype=np.float64), target.copy()
         self._apply(target, damping)
+
+    def step_motors_off(self):
+        """One policy step (20 ms) of physics with no controller: zero motor torque. For scenes where
+        Doggo's controller hasn't been started yet (e.g. sharing the world with a drone)."""
+        self.controller_off = True
+        for _ in range(DECIMATION):
+            self.data.ctrl[self.aid] = 0.0
+            mujoco.mj_step(self.model, self.data)
 
     def _apply(self, target, damping):
         """Hold the joint target for one policy step (10 physics steps) with the delayed PD motors."""

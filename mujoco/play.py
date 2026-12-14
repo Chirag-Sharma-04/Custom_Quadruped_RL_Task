@@ -236,6 +236,7 @@ def run_interactive(args, sim, tiles, index):
 
     def reset():
         start_tile(sim, tiles, state["tile"])
+        state["sim_t"] = 0.0
         teleop.reset(0.0)
         cam.lookat = cam.azimuth = None
 
@@ -308,7 +309,11 @@ def run_interactive(args, sim, tiles, index):
                 command, stand = teleop.update(keys, sim.yaw(), dt)
                 if sim.has_height:
                     sim.height_cmd = float(np.clip(sim.height_cmd + HEIGHT_RATE * dt * (raise_ - lower), H_MIN, H_NOMINAL))
-                sim.step(command, stand=stand)
+                if state["sim_t"] < args.controller_delay:
+                    sim.step_motors_off()  # Doggo's controller not started yet
+                else:
+                    sim.step(command, stand=stand)
+                state["sim_t"] += dt
                 acc -= dt
                 steps += 1
             acc = min(acc, dt)
@@ -348,6 +353,8 @@ def main():
     p.add_argument("--delay", type=int, default=2, help="motor command delay in 2 ms physics steps (0-4)")
     p.add_argument("--seed", type=int, default=0, help="terrain randomness")
     p.add_argument("--start", choices=("lying", "standing"), default="lying", help="start lying down (stands up when asked) or standing")
+    p.add_argument("--controller-delay", type=float, default=0.0, help="seconds with Doggo's controller off (motors limp) "
+                   "before it starts, like a shared scene where its controller is started later")
     p.add_argument("--noise", type=float, default=1.0, help="sensor noise as in training (1); 0 = none (it may then stay planted when told to walk)")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)

@@ -142,7 +142,7 @@ class Posture:
                 if not self.retry_after_fold:
                     self.retried = False
                 self.want_stand, self.retry_after_fold = True, False
-                self._begin_rise(self.target)
+                self._begin_rise(q)  # from where the joints really are (they may have sagged unpowered)
             else:
                 return Decision("script", target=LIE.copy())
 
